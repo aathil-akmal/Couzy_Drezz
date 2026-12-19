@@ -155,7 +155,13 @@ start(
   { cwd: frontendDir, env: frontendEnv },
 );
 
-const healthUrl = `http://localhost:${
+function readinessHost(env) {
+  const address = env.SERVER_ADDRESS;
+  if (!address || address === '0.0.0.0' || address === '::') return 'localhost';
+  return address.includes(':') ? `[${address}]` : address;
+}
+
+const healthUrl = `http://${readinessHost(mergedEnv)}:${
   mergedEnv.SERVER_PORT || '8080'
 }/api/v1/health`;
 
