@@ -1,0 +1,46 @@
+# ---------------------------------------------------------------------------
+# Secrets and local environment (never commit real values)
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+!**/.env.example
+*.local
+
+# ---------------------------------------------------------------------------
+# Backend (Maven / Spring Boot)
+# ---------------------------------------------------------------------------
+backend/target/
+backend/.mvn/timing.properties
+*.log
+
+# ---------------------------------------------------------------------------
+# Frontend (Node / Vite)
+# ---------------------------------------------------------------------------
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
+frontend/.vite/
+frontend/*.tsbuildinfo
+
+# ---------------------------------------------------------------------------
+# Editors, OS and tooling
+# ---------------------------------------------------------------------------
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+*.swp
+.Trash-*
+
+# ---------------------------------------------------------------------------
+# Pre-existing planning records at the repository root (not part of the app repo;
+# the approved plan is tracked at docs/Couzy-Drezz-Architecture-Plan-v1.2.pdf)
+# ---------------------------------------------------------------------------
+/1.docx
+/# PROJECT COUZY DREZZ*FULL-STACK.txt
+/Couzy-Drezz-Architecture-Plan-Part-1.pdf
+/Couzy-Drezz-Architecture-Plan-Part-2.pdf
+/Couzy-Drezz-Architecture-Plan-Part-3.pdf
+/Couzy-Drezz-Architecture-Plan-Part-4.pdf
