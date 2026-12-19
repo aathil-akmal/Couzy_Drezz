@@ -1,0 +1,5 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/fraunces/index.css';
+@import '@fontsource-variable/dm-sans/index.css';
+@import './tokens.css';
+@import './base.css';
