@@ -24,7 +24,7 @@ spring:
     clean-disabled: true
 
 server:
-  port: 8080
+  port: ${BACKEND_PORT:8080}
   error:
     include-message: never
     include-stacktrace: never

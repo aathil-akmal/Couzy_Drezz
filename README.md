@@ -36,6 +36,7 @@ From the repository root:
 cp .env.example .env
 # Edit .env and fill DB_APP_USER, DB_APP_PASSWORD, DB_MIGRATION_USER,
 # DB_MIGRATION_PASSWORD and DB_ROOT_PASSWORD. Keep DB_URL's port equal to DB_PORT.
+# BACKEND_PORT defaults to 8080; change it (or export BACKEND_PORT) if 8080 is taken.
 node scripts/dev.mjs
 ```
 
@@ -43,9 +44,9 @@ node scripts/dev.mjs
 
 1. starts MySQL 8 with `docker compose up -d --wait mysql` (and waits for its healthcheck),
 2. runs the Flyway migration (via the backend) and starts Spring Boot on
-   <http://localhost:8080>,
+   `http://localhost:${BACKEND_PORT}` (default `8080`),
 3. starts the Vite dev server on <http://localhost:5173> with `/api` proxied to
-   `http://localhost:8080`.
+   `http://localhost:${BACKEND_PORT}`.
 
 Open <http://localhost:5173>: the landing shell calls `GET /api/v1/health` through the Vite proxy
 and shows **Service online · API UP · v0.1.0-SNAPSHOT**. Stop the apps with `Ctrl+C`; MySQL keeps
@@ -108,6 +109,9 @@ run when Docker is available and are skipped automatically without Docker. They 
 - Spring profiles: `dev` (default, OpenAPI/Swagger enabled), `test`, `prod` (OpenAPI disabled).
   `spring.jpa.hibernate.ddl-auto=validate` in every profile; schema changes happen only through
   Flyway migrations in `backend/src/main/resources/db/migration`.
+- `BACKEND_PORT` (default `8080`) is a non-secret local setting for the backend server port, the
+  `scripts/dev.mjs` readiness probe, and the Vite `/api` proxy target. It is read at build/dev
+  time only and is never exposed to the browser bundle.
 - `V1__baseline.sql` is the Phase 0 baseline and creates **no business tables**.
 
 ## Documentation

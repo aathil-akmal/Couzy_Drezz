@@ -26,7 +26,8 @@ JDK 21, Docker (Compose v2) and Node.js.
 # 0. One-time local configuration (values are never committed)
 cp .env.example .env
 #    edit .env: set DB_APP_USER, DB_APP_PASSWORD, DB_MIGRATION_USER,
-#    DB_MIGRATION_PASSWORD and DB_ROOT_PASSWORD (keep DB_URL's port equal to DB_PORT)
+#    DB_MIGRATION_PASSWORD and DB_ROOT_PASSWORD (keep DB_URL's port equal to DB_PORT;
+#    BACKEND_PORT defaults to 8080)
 
 # 1. Fresh build and tests
 cd backend && ./mvnw clean verify && cd ..          # unit, slice, Testcontainers MySQL, ArchUnit, package

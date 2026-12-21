@@ -64,14 +64,18 @@ if (missing.length > 0) {
   fail(`Root .env is missing values for: ${missing.join(', ')}.`);
 }
 
+const backendPort = process.env.BACKEND_PORT || fileEnv.BACKEND_PORT || '8080';
+
 const mergedEnv = {
   ...process.env,
   ...fileEnv,
+  BACKEND_PORT: backendPort,
   SPRING_PROFILES_ACTIVE: fileEnv.SPRING_PROFILES_ACTIVE || 'dev',
 };
 
 // The browser bundle receives public VITE_* values only; never backend secrets.
-const frontendEnv = { ...process.env };
+// BACKEND_PORT is a non-secret local setting read only by vite.config.ts for the dev proxy.
+const frontendEnv = { ...process.env, BACKEND_PORT: backendPort };
 for (const key of ['VITE_SITE_ORIGIN', 'VITE_API_BASE_PATH']) {
   if (fileEnv[key]) frontendEnv[key] = fileEnv[key];
 }
@@ -137,7 +141,7 @@ function shutdown(exitCode = 0) {
 process.on('SIGINT', () => shutdown(0));
 process.on('SIGTERM', () => shutdown(0));
 
-console.log('[dev] Starting backend on http://localhost:8080 …');
+console.log(`[dev] Starting backend on http://localhost:${backendPort} …`);
 start(
   'backend',
   isWindows ? 'cmd.exe' : './mvnw',
@@ -155,15 +159,7 @@ start(
   { cwd: frontendDir, env: frontendEnv },
 );
 
-function readinessHost(env) {
-  const address = env.SERVER_ADDRESS;
-  if (!address || address === '0.0.0.0' || address === '::') return 'localhost';
-  return address.includes(':') ? `[${address}]` : address;
-}
-
-const healthUrl = `http://${readinessHost(mergedEnv)}:${
-  mergedEnv.SERVER_PORT || '8080'
-}/api/v1/health`;
+const healthUrl = `http://localhost:${backendPort}/api/v1/health`;
 
 async function announceBackendReady() {
   const deadline = Date.now() + 120_000;
