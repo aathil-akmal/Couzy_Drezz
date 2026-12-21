@@ -72,6 +72,7 @@ docker compose up -d --wait mysql
 
 ```bash
 curl http://localhost:8080/api/v1/health   # {"status":"UP","version":"0.1.0-SNAPSHOT"}
+curl http://localhost:8090/actuator/health # {"status":"UP"} (management port, localhost only)
 curl http://localhost:5173/api/v1/health   # same, through the Vite proxy
 ```
 
@@ -81,8 +82,10 @@ To inspect Flyway and confirm only its history table exists:
 docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot couzy_drezz -e "SELECT version, description, success FROM flyway_schema_history; SHOW TABLES;"'
 ```
 
-Only `GET /api/v1/health` is public; every other path returns `403` by default in Phase 0.
-Actuator exposes only `health`.
+Only `GET /api/v1/health` is public on the application port; every other path there returns
+`403` by default in Phase 0. Actuator exposes only `health`, served on a separate management
+port (`management.server.port`, default `8090`) bound to `127.0.0.1`; `/actuator` paths on the
+main application port remain denied (`403`).
 
 ## Tests and builds
 
@@ -112,6 +115,9 @@ run when Docker is available and are skipped automatically without Docker. They 
 - `BACKEND_PORT` (default `8080`) is a non-secret local setting for the backend server port, the
   `scripts/dev.mjs` readiness probe, and the Vite `/api` proxy target. It is read at build/dev
   time only and is never exposed to the browser bundle.
+- Actuator `health` is served on a separate management port (`management.server.port`, default
+  `8090`) bound to `127.0.0.1` (`management.server.address` in `application.yml`), so readiness
+  probes do not require exposing `/actuator` on the main application port.
 - `V1__baseline.sql` is the Phase 0 baseline and creates **no business tables**.
 
 ## Documentation

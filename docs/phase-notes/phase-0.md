@@ -41,7 +41,9 @@ node scripts/dev.mjs
 
 # 4. In a second terminal, verify the walking skeleton
 curl http://localhost:8080/api/v1/health          # {"status":"UP","version":"0.1.0-SNAPSHOT"}
+curl http://localhost:8090/actuator/health        # {"status":"UP"} (management port, localhost only)
 curl http://localhost:5173/api/v1/health          # same body, through the Vite proxy
+curl -i http://localhost:8080/actuator/health     # HTTP 403: /actuator stays denied on the app port
 #    open http://localhost:5173 -> landing shell reports "Service online · API UP · v0.1.0-SNAPSHOT"
 
 # 5. Prove Flyway V1 is applied and no business tables exist
@@ -61,8 +63,9 @@ docker compose down
   (Phase 1). `RequireAuth.tsx` and `RequireRole.tsx` are non-rendering placeholders that throw if
   wired before Phase 1.
 - No PayHere integration or fake adapter (Phases 3–4).
-- Only `GET /api/v1/health` is public; every other request is denied. Actuator exposes only
-  `health`, and it is not public in Phase 0.
+- Only `GET /api/v1/health` is public on the application port; every other request there is
+  denied. Actuator exposes only `health`, on a separate management port (`8090`, bound to
+  `127.0.0.1`) so readiness works without opening `/actuator` on the main port.
 - OpenAPI/Swagger UI is enabled in `dev` only, disabled in `test` and `prod`.
 - `docker-compose.yml` runs MySQL only; backend and frontend run on the host through
   `node scripts/dev.mjs` in Phase 0. Container images are a later phase.
