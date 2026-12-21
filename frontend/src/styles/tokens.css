@@ -1,0 +1,37 @@
+/*
+ * Couzy Drezz design tokens.
+ * Palette and type direction: white / off-white surfaces, near-black ink,
+ * pastel accents (blush, sage, butter, lilac), editorial serif display type
+ * paired with a clean sans-serif body face. Mobile-first; 44px touch targets.
+ */
+@theme {
+  /* Surfaces */
+  --color-white: #ffffff;
+  --color-offwhite: #f9f6f1;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f9f6f1;
+  --color-surface-raised: #fffdf9;
+
+  /* Ink */
+  --color-ink: #191716;
+  --color-ink-muted: #5f5852;
+  --color-ink-subtle: #8b837b;
+  --color-line: #e8e0d6;
+
+  /* Pastel accents */
+  --color-blush: #f2c9ce;
+  --color-sage: #cbd8c2;
+  --color-butter: #f4e3a9;
+  --color-lilac: #d9cfec;
+
+  /* Typography — self-hosted via @fontsource-variable (bundled by Vite) */
+  --font-display: 'Fraunces Variable', 'Iowan Old Style', Georgia, serif;
+  --font-sans: 'DM Sans Variable', 'Helvetica Neue', Arial, sans-serif;
+
+  /* Touch target minimum (WCAG 2.5.5 / plan mobile-first rule) */
+  --spacing-touch: 2.75rem;
+
+  /* Radii */
+  --radius-soft: 1.25rem;
+  --radius-pill: 999px;
+}
