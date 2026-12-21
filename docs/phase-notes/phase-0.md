@@ -17,6 +17,17 @@ text in Phase 4:
    derived idempotency key (`SYS-<payment_id>-<reason_code>`) collides with the failed row; the
    retry is an admin refund with a fresh `Idempotency-Key`.
 
+## Carried to Phase 1
+
+Agreed during the Phase 0 review; apply when authentication and error handling are implemented in
+Phase 1:
+
+- Anonymous requests to protected paths must return `401` as `application/problem+json` through a
+  proper authentication entry point. In Phase 0 they return `403` because every non-health request
+  is denied by default.
+- Access-denied responses (too few privileges) must return `403` as
+  `application/problem+json`, as Section 8.6 expects.
+
 ## Demonstration script
 
 Run from the repository root on a clean database and a fresh build. The only prerequisites are
