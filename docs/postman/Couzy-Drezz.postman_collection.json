@@ -1,0 +1,739 @@
+{
+  "info": {
+    "_postman_id": "5b1f5a18-6a4c-4d5a-9d3e-1f2a7c9b0e11",
+    "name": "Couzy Drezz",
+    "description": "Phase 1 identity and access API workspace. Tokens, cookies and credentials are supplied through environment or runtime variables, never stored in this collection.\n\nFolders are organised per module; Phase 1 contains Authentication, Account and Health. The refresh token travels only in the HttpOnly refresh_token cookie; refresh and logout additionally require X-Requested-With and an allowlisted Origin.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Authentication",
+      "description": "Registration, login, refresh rotation, logout and password recovery (Sections 7.2 and 8.3-8.5).",
+      "item": [
+        {
+          "name": "Register customer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201 Created', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Location points at the profile resource', function () {",
+                  "  pm.expect(pm.response.headers.get('Location')).to.eql('/api/v1/account/profile');",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('returns an access token, expiry and user without credentials', function () {",
+                  "  pm.expect(body.accessToken).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.expiresIn).to.eql(900);",
+                  "  pm.expect(body.user.email).to.be.a('string');",
+                  "  pm.expect(body.user.roles).to.include('CUSTOMER');",
+                  "  pm.expect(body).to.not.have.property('refreshToken');",
+                  "  pm.expect(body).to.not.have.property('passwordHash');",
+                  "  pm.expect(body.user).to.not.have.property('passwordHash');",
+                  "});",
+                  "pm.test('refresh cookie is HttpOnly, Lax and scoped to /api/v1/auth', function () {",
+                  "  const cookie = pm.response.headers.get('Set-Cookie');",
+                  "  pm.expect(cookie).to.include('refresh_token=');",
+                  "  pm.expect(cookie).to.include('HttpOnly');",
+                  "  pm.expect(cookie).to.include('SameSite=Lax');",
+                  "  pm.expect(cookie).to.include('Path=/api/v1/auth');",
+                  "  pm.expect(cookie).to.include('Max-Age=1209600');",
+                  "  pm.expect(cookie).to.not.include('Domain=');",
+                  "});",
+                  "pm.test('cache-control prevents storing the session body', function () {",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store');",
+                  "});",
+                  "pm.environment.set('accessToken', body.accessToken);",
+                  "pm.environment.set('customerEmail', body.user.email);",
+                  "pm.environment.set('customerId', String(body.user.id));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{$randomEmail}}\",\n  \"password\": \"{{customerPassword}}\",\n  \"firstName\": \"Amaya\",\n  \"lastName\": \"Perera\",\n  \"phone\": \"0712345678\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/register",
+              "host": [ "{{baseUrl}}" ],
+              "path": [ "api", "v1", "auth", "register" ]
+            },
+            "description": "Creates a CUSTOMER account and signs in immediately. Requires customerPassword to be set in the active environment (never committed)."
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [ { "key": "Content-Type", "value": "application/json" } ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"amaya.perera@example.test\",\n  \"password\": \"<set-in-environment>\",\n  \"firstName\": \"Amaya\",\n  \"lastName\": \"Perera\",\n  \"phone\": \"0712345678\"\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/register",
+                  "host": [ "{{baseUrl}}" ],
+                  "path": [ "api", "v1", "auth", "register" ]
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                { "key": "Content-Type", "value": "application/json" },
+                { "key": "Location", "value": "/api/v1/account/profile" },
+                { "key": "Cache-Control", "value": "no-store" },
+                { "key": "Set-Cookie", "value": "refresh_token=<opaque-redacted>; Path=/api/v1/auth; Max-Age=1209600; HttpOnly; SameSite=Lax" }
+              ],
+              "cookie": [],
+              "body": "{\n  \"accessToken\": \"<jwt-redacted>\",\n  \"expiresIn\": 900,\n  \"user\": {\n    \"id\": 42,\n    \"email\": \"amaya.perera@example.test\",\n    \"firstName\": \"Amaya\",\n    \"lastName\": \"Perera\",\n    \"roles\": [ \"CUSTOMER\" ]\n  }\n}"
+            },
+            {
+              "name": "409 Conflict (generic duplicate)",
+              "originalRequest": {
+                "method": "POST",
+                "header": [ { "key": "Content-Type", "value": "application/json" } ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"amaya.perera@example.test\",\n  \"password\": \"<set-in-environment>\",\n  \"firstName\": \"Amaya\",\n  \"lastName\": \"Perera\",\n  \"phone\": \"0712345678\"\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/register",
+                  "host": [ "{{baseUrl}}" ],
+                  "path": [ "api", "v1", "auth", "register" ]
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [ { "key": "Content-Type", "value": "application/problem+json" } ],
+              "cookie": [],
+              "body": "{\n  \"type\": \"https://couzydrezz.example/problems/registration-conflict\",\n  \"title\": \"Registration failed\",\n  \"status\": 409,\n  \"detail\": \"An account with this email cannot be registered.\",\n  \"instance\": \"/api/v1/auth/register\",\n  \"code\": \"REGISTRATION_CONFLICT\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('returns access token and safe user summary', function () {",
+                  "  pm.expect(body.accessToken).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.expiresIn).to.eql(900);",
+                  "  pm.expect(body.user.email).to.eql(pm.environment.get('customerEmail'));",
+                  "  pm.expect(body).to.not.have.property('refreshToken');",
+                  "  pm.expect(body.user).to.not.have.property('passwordHash');",
+                  "});",
+                  "pm.test('sets the refresh cookie', function () {",
+                  "  const cookie = pm.response.headers.get('Set-Cookie');",
+                  "  pm.expect(cookie).to.include('refresh_token=');",
+                  "  pm.expect(cookie).to.include('HttpOnly');",
+                  "  pm.expect(cookie).to.include('Path=/api/v1/auth');",
+                  "});",
+                  "pm.environment.set('accessToken', body.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [ "{{baseUrl}}" ],
+              "path": [ "api", "v1", "auth", "login" ]
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [ { "key": "Content-Type", "value": "application/json" } ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"amaya.perera@example.test\",\n  \"password\": \"<set-in-environment>\"\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/login",
+                  "host": [ "{{baseUrl}}" ],
+                  "path": [ "api", "v1", "auth", "login" ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                { "key": "Content-Type", "value": "application/json" },
+                { "key": "Cache-Control", "value": "no-store" }
+              ],
+              "cookie": [],
+              "body": "{\n  \"accessToken\": \"<jwt-redacted>\",\n  \"expiresIn\": 900,\n  \"user\": {\n    \"id\": 42,\n    \"email\": \"amaya.perera@example.test\",\n    \"firstName\": \"Amaya\",\n    \"lastName\": \"Perera\",\n    \"roles\": [ \"CUSTOMER\" ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Login with wrong password",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401 Unauthorized', function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('uses generic INVALID_CREDENTIALS problem', function () {",
+                  "  pm.expect(body.code).to.eql('INVALID_CREDENTIALS');",
+                  "  pm.expect(body).to.not.have.property('accessToken');",
+                  "});",
+                  "pm.test('does not set a refresh cookie', function () {",
+                  "  pm.expect(pm.response.headers.get('Set-Cookie')).to.be.null;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"DeliberatelyWrongPass123\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [ "{{baseUrl}}" ],
+              "path": [ "api", "v1", "auth", "login" ]
+            },
+            "description": "Demonstrates the uniform 401 INVALID_CREDENTIALS response. Repeated failures trip the 5-per-15-minute throttle."
+          },
+          "response": [
+            {
+              "name": "401 Invalid credentials",
+              "originalRequest": {
+                "method": "POST",
+                "header": [ { "key": "Content-Type", "value": "application/json" } ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"amaya.perera@example.test\",\n  \"password\": \"DeliberatelyWrongPass123\"\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/login",
+                  "host": [ "{{baseUrl}}" ],
+                  "path": [ "api", "v1", "auth", "login" ]
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [ { "key": "Content-Type", "value": "application/problem+json" } ],
+              "cookie": [],
+              "body": "{\n  \"type\": \"https://couzydrezz.example/problems/invalid-credentials\",\n  \"title\": \"Invalid credentials\",\n  \"status\": 401,\n  \"detail\": \"The email or password is incorrect.\",\n  \"instance\": \"/api/v1/auth/login\",\n  \"code\": \"INVALID_CREDENTIALS\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Refresh session",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('rotates to a fresh access token and cookie', function () {",
+                  "  pm.expect(body.accessToken).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.expiresIn).to.eql(900);",
+                  "  pm.expect(body).to.not.have.property('refreshToken');",
+                  "  const cookie = pm.response.headers.get('Set-Cookie');",
+                  "  pm.expect(cookie).to.include('refresh_token=');",
+                  "  pm.expect(cookie).to.include('HttpOnly');",
+                  "  pm.expect(cookie).to.include('Max-Age=1209600');",
+                  "});",
+                  "pm.test('never caches the session response', function () {",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store');",
+                  "});",
+                  "pm.environment.set('accessToken', body.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-Requested-With", "value": "XMLHttpRequest" },
+              { "key": "Origin", "value": "{{origin}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/refresh",
+              "host": [ "{{baseUrl}}" ],
+              "path": [ "api", "v1", "auth", "refresh" ]
+            },
+            "description": "Sends only the HttpOnly refresh_token cookie (managed by Postman's cookie jar) plus the trusted-origin headers. Each token is single-use; replaying a rotated token revokes every session family."
+          },
+          "response": [
+            {
+              "name": "401 Invalid token (cookie cleared)",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  { "key": "X-Requested-With", "value": "XMLHttpRequest" },
+                  { "key": "Origin", "value": "{{origin}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/refresh",
+                  "host": [ "{{baseUrl}}" ],
+                  "path": [ "api", "v1", "auth", "refresh" ]
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                { "key": "Content-Type", "value": "application/problem+json" },
+                { "key": "Cache-Control", "value": "no-store" },
+                { "key": "Set-Cookie", "value": "refresh_token=; Path=/api/v1/auth; Max-Age=0; HttpOnly; SameSite=Lax" }
+              ],
+              "cookie": [],
+              "body": "{\n  \"type\": \"https://couzydrezz.example/problems/invalid-token\",\n  \"title\": \"Invalid token\",\n  \"status\": 401,\n  \"detail\": \"The session is not valid.\",\n  \"instance\": \"/api/v1/auth/refresh\",\n  \"code\": \"INVALID_TOKEN\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 204 No Content', function () {",
+                  "  pm.response.to.have.status(204);",
+                  "});",
+                  "pm.test('clears the refresh cookie', function () {",
+                  "  const cookie = pm.response.headers.get('Set-Cookie');",
+                  "  pm.expect(cookie).to.include('refresh_token=;');",
+                  "  pm.expect(cookie).to.include('Max-Age=0');",
+                  "  pm.expect(cookie).to.include('Path=/api/v1/auth');",
+                  "});",
+                  "pm.environment.unset('accessToken');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-Requested-With", "value": "XMLHttpRequest" },
+              { "key": "Origin", "value": "{{origin}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/logout",
+              "host": [ "{{baseUrl}}" ],
+              "path": [ "api", "v1", "auth", "logout" ]
+            },
+            "description": "Revokes only the current refresh-token family and clears the cookie. Idempotent: returns 204 even with no cookie or an already-revoked token."
+          }
+        },
+        {
+          "name": "Forgot password",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 202 Accepted', function () {",
+                  "  pm.response.to.have.status(202);",
+                  "});",
+                  "pm.test('body is empty so account existence is not revealed', function () {",
+                  "  pm.expect(pm.response.text()).to.eql('');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customerEmail}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/password/forgot",
+              "host": [ "{{baseUrl}}" ],
+              "path": [ "api", "v1", "auth", "password", "forgot" ]
+            },
+            "description": "Always returns 202 (even for unknown addresses) except when rate limited (3 per email/hour, 10 per IP/hour -> 429 RATE_LIMITED with Retry-After). In local development the reset URL is available in the captured notification outbox/logs; set resetToken from it before calling Reset password."
+          },
+          "response": [
+            {
+              "name": "202 Accepted",
+              "originalRequest": {
+                "method": "POST",
+                "header": [ { "key": "Content-Type", "value": "application/json" } ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"amaya.perera@example.test\"\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/password/forgot",
+                  "host": [ "{{baseUrl}}" ],
+                  "path": [ "api", "v1", "auth", "password", "forgot" ]
+                }
+              },
+              "status": "Accepted",
+              "code": 202,
+              "_postman_previewlanguage": "text",
+              "header": [],
+              "cookie": [],
+              "body": ""
+            }
+          ]
+        },
+        {
+          "name": "Reset password",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 204 No Content or 400 INVALID_RESET_TOKEN', function () {",
+                  "  pm.expect([204, 400]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 400) {",
+                  "  pm.test('every token failure returns the identical problem', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.code).to.eql('INVALID_RESET_TOKEN');",
+                  "    pm.expect(body.title).to.eql('Invalid reset token');",
+                  "    pm.expect(body.detail).to.eql('The reset link is invalid or has expired.');",
+                  "  });",
+                  "}",
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('successful reset clears any session and requires a fresh login', function () {",
+                  "    pm.expect(pm.response.text()).to.eql('');",
+                  "  });",
+                  "  pm.environment.unset('accessToken');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{resetToken}}\",\n  \"newPassword\": \"{{newPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/password/reset",
+              "host": [ "{{baseUrl}}" ],
+              "path": [ "api", "v1", "auth", "password", "reset" ]
+            },
+            "description": "Consumes a single-use reset token (32 random bytes, URL-safe, valid 30 minutes). On success revokes every session family and bumps token_version. resetToken and newPassword must be supplied through the environment/runtime variables."
+          },
+          "response": [
+            {
+              "name": "400 Invalid reset token",
+              "originalRequest": {
+                "method": "POST",
+                "header": [ { "key": "Content-Type", "value": "application/json" } ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"<expired-or-used-token>\",\n  \"newPassword\": \"<set-in-environment>\"\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/password/reset",
+                  "host": [ "{{baseUrl}}" ],
+                  "path": [ "api", "v1", "auth", "password", "reset" ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [ { "key": "Content-Type", "value": "application/problem+json" } ],
+              "cookie": [],
+              "body": "{\n  \"type\": \"https://couzydrezz.example/problems/invalid-reset-token\",\n  \"title\": \"Invalid reset token\",\n  \"status\": 400,\n  \"detail\": \"The reset link is invalid or has expired.\",\n  \"instance\": \"/api/v1/auth/password/reset\",\n  \"code\": \"INVALID_RESET_TOKEN\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Account",
+      "description": "Authenticated customer profile and password management (Sections 7.3 and 8.5). All requests are scoped to the bearer principal.",
+      "item": [
+        {
+          "name": "Get profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('returns the current user profile without credential fields', function () {",
+                  "  pm.expect(body.id).to.be.a('number');",
+                  "  pm.expect(body.email).to.be.a('string');",
+                  "  pm.expect(body.firstName).to.be.a('string');",
+                  "  pm.expect(body.lastName).to.be.a('string');",
+                  "  pm.expect(body.roles).to.be.an('array');",
+                  "  pm.expect(body).to.not.have.property('passwordHash');",
+                  "  pm.expect(body).to.not.have.property('password');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/account/profile",
+              "host": [ "{{baseUrl}}" ],
+              "path": [ "api", "v1", "account", "profile" ]
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [ { "key": "Authorization", "value": "Bearer <access-token>" } ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/account/profile",
+                  "host": [ "{{baseUrl}}" ],
+                  "path": [ "api", "v1", "account", "profile" ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [ { "key": "Content-Type", "value": "application/json" } ],
+              "cookie": [],
+              "body": "{\n  \"id\": 42,\n  \"email\": \"amaya.perera@example.test\",\n  \"firstName\": \"Amaya\",\n  \"lastName\": \"Perera\",\n  \"phone\": \"0712345678\",\n  \"roles\": [ \"CUSTOMER\" ],\n  \"createdAt\": \"2026-12-22T08:15:30Z\"\n}"
+            },
+            {
+              "name": "401 Unauthorized (missing token)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/account/profile",
+                  "host": [ "{{baseUrl}}" ],
+                  "path": [ "api", "v1", "account", "profile" ]
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [ { "key": "Content-Type", "value": "application/problem+json" } ],
+              "cookie": [],
+              "body": "{\n  \"type\": \"https://couzydrezz.example/problems/invalid-token\",\n  \"title\": \"Invalid token\",\n  \"status\": 401,\n  \"detail\": \"Authentication is required.\",\n  \"instance\": \"/api/v1/account/profile\",\n  \"code\": \"INVALID_TOKEN\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('returns the updated profile fields', function () {",
+                  "  pm.expect(body.firstName).to.eql('Amaya');",
+                  "  pm.expect(body.lastName).to.eql('Perera');",
+                  "  pm.expect(body.phone).to.eql('0771234567');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Amaya\",\n  \"lastName\": \"Perera\",\n  \"phone\": \"0771234567\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/account/profile",
+              "host": [ "{{baseUrl}}" ],
+              "path": [ "api", "v1", "account", "profile" ]
+            },
+            "description": "Omitted fields stay unchanged; an empty phone clears it. Free-text values are stored as supplied and must be escaped when rendered by clients."
+          }
+        },
+        {
+          "name": "Change password",
+          "event": [
+            {
+              "listen": "pre-request",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('customerPassword')) {",
+                  "  throw new Error('Set customerPassword in the active environment before running this request.');",
+                  "}",
+                  "if (!pm.environment.get('newPassword')) {",
+                  "  throw new Error('Set newPassword in the active environment before running this request.');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200 OK with a fresh session', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('returns a new access token and refresh cookie', function () {",
+                  "  pm.expect(body.accessToken).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.expiresIn).to.eql(900);",
+                  "  pm.expect(body).to.not.have.property('refreshToken');",
+                  "  const cookie = pm.response.headers.get('Set-Cookie');",
+                  "  pm.expect(cookie).to.include('refresh_token=');",
+                  "  pm.expect(cookie).to.include('HttpOnly');",
+                  "  pm.expect(cookie).to.include('Path=/api/v1/auth');",
+                  "});",
+                  "pm.environment.set('accessToken', body.accessToken);",
+                  "pm.environment.set('customerPassword', pm.environment.get('newPassword'));",
+                  "pm.environment.unset('newPassword');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"{{customerPassword}}\",\n  \"newPassword\": \"{{newPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/account/profile/password",
+              "host": [ "{{baseUrl}}" ],
+              "path": [ "api", "v1", "account", "profile", "password" ]
+            },
+            "description": "Requires the current password, bumps token_version and revokes every refresh-token family before issuing a fresh session for this device. Returns 200 with the session body (documented deviation from Section 7.3's 204)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Health",
+      "description": "Public liveness endpoint on the application port. Detailed actuator endpoints remain on the management port only.",
+      "item": [
+        {
+          "name": "Health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('reports UP and the application version', function () {",
+                  "  pm.expect(body.status).to.eql('UP');",
+                  "  pm.expect(body.version).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/health",
+              "host": [ "{{baseUrl}}" ],
+              "path": [ "api", "v1", "health" ]
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/health",
+                  "host": [ "{{baseUrl}}" ],
+                  "path": [ "api", "v1", "health" ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [ { "key": "Content-Type", "value": "application/json" } ],
+              "cookie": [],
+              "body": "{\n  \"status\": \"UP\",\n  \"version\": \"0.1.0-SNAPSHOT\"\n}"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "origin", "value": "http://localhost:5173" }
+  ]
+}
