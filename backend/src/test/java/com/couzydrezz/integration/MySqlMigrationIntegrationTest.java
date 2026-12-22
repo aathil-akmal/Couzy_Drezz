@@ -3,6 +3,7 @@ package com.couzydrezz.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.persistence.EntityManagerFactory;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
@@ -11,7 +12,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * Starts MySQL 8 in Testcontainers, lets Flyway migrate from an empty schema as
- * the migration user, and proves the context starts with ddl-auto=validate.
+ * the migration user, proves the context starts with ddl-auto=validate, and
+ * checks the Phase 1 identity tables and seeded roles exist.
  */
 @Testcontainers(disabledWithoutDocker = true)
 class MySqlMigrationIntegrationTest extends AbstractMySqlIntegrationTest {
@@ -26,7 +28,7 @@ class MySqlMigrationIntegrationTest extends AbstractMySqlIntegrationTest {
     private EntityManagerFactory entityManagerFactory;
 
     @Test
-    void flyway_v1_baseline_is_applied_and_hibernate_validates_the_schema() {
+    void flyway_v1_to_v3_are_applied_and_hibernate_validates_the_schema() {
         assertThat(entityManagerFactory).isNotNull();
         assertThat(environment.getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("validate");
 
@@ -35,15 +37,30 @@ class MySqlMigrationIntegrationTest extends AbstractMySqlIntegrationTest {
                 Integer.class);
         assertThat(appliedBaseline).isEqualTo(1);
 
+        List<String> appliedVersions = jdbcTemplate.queryForList(
+                "SELECT version FROM flyway_schema_history WHERE success = TRUE AND version IS NOT NULL ORDER BY installed_rank",
+                String.class);
+        assertThat(appliedVersions).contains("1", "2", "3");
+
         Integer failedMigrations = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM flyway_schema_history WHERE success = FALSE",
                 Integer.class);
         assertThat(failedMigrations).isZero();
 
-        // Phase 0 has no business tables: only Flyway's history table exists.
-        Integer tableCount = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()",
-                Integer.class);
-        assertThat(tableCount).isEqualTo(1);
+        List<String> tables = jdbcTemplate.queryForList(
+                "SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() ORDER BY table_name",
+                String.class);
+        assertThat(tables).contains(
+                "roles",
+                "users",
+                "user_roles",
+                "refresh_tokens",
+                "password_reset_tokens",
+                "security_audit_log",
+                "notification_outbox");
+
+        List<String> roleNames = jdbcTemplate.queryForList(
+                "SELECT name FROM roles ORDER BY name", String.class);
+        assertThat(roleNames).containsExactly("ADMIN", "CUSTOMER");
     }
 }

@@ -40,10 +40,12 @@ class ActuatorManagementPortIntegrationTest extends AbstractMySqlIntegrationTest
         assertThat(managementHealth.body()).contains("\"status\":\"UP\"");
 
         HttpResponse<String> mainPortActuatorHealth = get(serverPort, "/actuator/health");
-        assertThat(mainPortActuatorHealth.statusCode()).isEqualTo(403);
+        assertThat(mainPortActuatorHealth.statusCode()).isEqualTo(401);
+        assertThat(mainPortActuatorHealth.headers().firstValue("Content-Type"))
+                .hasValueSatisfying(value -> assertThat(value).startsWith("application/problem+json"));
 
         HttpResponse<String> mainPortActuatorRoot = get(serverPort, "/actuator");
-        assertThat(mainPortActuatorRoot.statusCode()).isEqualTo(403);
+        assertThat(mainPortActuatorRoot.statusCode()).isEqualTo(401);
 
         HttpResponse<String> mainPortApiHealth = get(serverPort, "/api/v1/health");
         assertThat(mainPortApiHealth.statusCode()).isEqualTo(200);
