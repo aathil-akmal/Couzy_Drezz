@@ -31,6 +31,21 @@ public class GlobalExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
     private static final String PROBLEM_TYPE_BASE = "https://couzydrezz.example/problems/";
 
+    @ExceptionHandler(RateLimitException.class)
+    ResponseEntity<ProblemDetail> handleRateLimitException(RateLimitException exception, HttpServletRequest request) {
+        ProblemDetail problem = problem(
+                exception.getStatus(),
+                exception.getCode(),
+                exception.getTitle(),
+                exception.getMessage(),
+                request,
+                exception.getFieldErrors());
+        return ResponseEntity.status(exception.getStatus())
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .header("Retry-After", Long.toString(exception.getRetryAfterSeconds()))
+                .body(problem);
+    }
+
     @ExceptionHandler(ApiException.class)
     ResponseEntity<ProblemDetail> handleApiException(ApiException exception, HttpServletRequest request) {
         ProblemDetail problem = problem(
@@ -76,14 +91,81 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
-    ResponseEntity<ProblemDetail> handleNoResourceFound(NoResourceFoundException exception) {
+    ResponseEntity<ProblemDetail> handleNoResourceFound(NoResourceFoundException exception, HttpServletRequest request) {
         ProblemDetail problem = problem(
                 HttpStatus.NOT_FOUND,
-                "NOT_FOUND",
+                "RESOURCE_NOT_FOUND",
                 "Resource not found",
                 "The requested resource does not exist.",
-                null,
+                request,
                 List.of());
+        return respond(problem);
+    }
+
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    ResponseEntity<ProblemDetail> handleUnreadableBody(
+            org.springframework.http.converter.HttpMessageNotReadableException exception, HttpServletRequest request) {
+        ProblemDetail problem = problem(
+                HttpStatus.BAD_REQUEST,
+                "VALIDATION_FAILED",
+                "Validation failed",
+                "The request body could not be read.",
+                request,
+                List.of());
+        return respond(problem);
+    }
+
+    @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
+    ResponseEntity<ProblemDetail> handleMethodNotSupported(
+            org.springframework.web.HttpRequestMethodNotSupportedException exception, HttpServletRequest request) {
+        ProblemDetail problem = problem(
+                HttpStatus.METHOD_NOT_ALLOWED,
+                "METHOD_NOT_ALLOWED",
+                "Method not allowed",
+                "The HTTP method is not supported for this resource.",
+                request,
+                List.of());
+        return respond(problem);
+    }
+
+    @ExceptionHandler(org.springframework.web.HttpMediaTypeNotSupportedException.class)
+    ResponseEntity<ProblemDetail> handleUnsupportedMediaType(
+            org.springframework.web.HttpMediaTypeNotSupportedException exception, HttpServletRequest request) {
+        ProblemDetail problem = problem(
+                HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                "UNSUPPORTED_MEDIA_TYPE",
+                "Unsupported media type",
+                "The request content type is not supported.",
+                request,
+                List.of());
+        return respond(problem);
+    }
+
+    @ExceptionHandler(org.springframework.web.bind.MissingServletRequestParameterException.class)
+    ResponseEntity<ProblemDetail> handleMissingParameter(
+            org.springframework.web.bind.MissingServletRequestParameterException exception,
+            HttpServletRequest request) {
+        ProblemDetail problem = problem(
+                HttpStatus.BAD_REQUEST,
+                "VALIDATION_FAILED",
+                "Validation failed",
+                "One or more parameters are invalid.",
+                request,
+                List.of(new FieldViolation(exception.getParameterName(), "Parameter is required.")));
+        return respond(problem);
+    }
+
+    @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+    ResponseEntity<ProblemDetail> handleTypeMismatch(
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException exception,
+            HttpServletRequest request) {
+        ProblemDetail problem = problem(
+                HttpStatus.BAD_REQUEST,
+                "VALIDATION_FAILED",
+                "Validation failed",
+                "One or more parameters are invalid.",
+                request,
+                List.of(new FieldViolation(exception.getName(), "Parameter has an invalid value.")));
         return respond(problem);
     }
 
