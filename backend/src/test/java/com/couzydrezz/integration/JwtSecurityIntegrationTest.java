@@ -57,12 +57,24 @@ class JwtSecurityIntegrationTest extends AbstractMySqlIntegrationTest {
         String algNoneUnsigned = algNoneHeader + "." + JwtTestTokens.payloadOf(validToken) + ".";
         String algNoneSigned = algNoneHeader + "." + JwtTestTokens.payloadOf(validToken) + ".c2lnbmF0dXJl";
 
+        String[] validParts = validToken.split("\\.");
+        String missingSignature = validParts[0] + "." + validParts[1];
+        String emptySignature = missingSignature + ".";
+        String extraSegment = validToken + ".extra";
+        String nonBase64Signature = missingSignature + ".@@@";
+        String standardBase64Signature = missingSignature + ".ab+cd/ef";
+
         List<String> rejected = List.of(
                 tampered,
                 wrongKey,
                 wrongKidKey,
                 algNoneUnsigned,
                 algNoneSigned,
+                missingSignature,
+                emptySignature,
+                extraSegment,
+                nonBase64Signature,
+                standardBase64Signature,
                 "not-a-jwt",
                 "a.b",
                 "a.b.c",
@@ -72,6 +84,14 @@ class JwtSecurityIntegrationTest extends AbstractMySqlIntegrationTest {
                     ? get("/api/v1/account/profile").header("Authorization", "Bearer ")
                     : bearer(get("/api/v1/account/profile"), token);
             mockMvc.perform(request)
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.code").value("INVALID_TOKEN"));
+        }
+
+        // Empty and missing bearer credentials are rejected too.
+        for (String header : List.of("Bearer", "Bearer ")) {
+            mockMvc.perform(get("/api/v1/account/profile").header("Authorization", header))
                     .andExpect(status().isUnauthorized())
                     .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                     .andExpect(jsonPath("$.code").value("INVALID_TOKEN"));

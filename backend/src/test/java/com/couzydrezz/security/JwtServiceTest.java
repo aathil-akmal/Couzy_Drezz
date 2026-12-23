@@ -166,10 +166,25 @@ class JwtServiceTest {
     @Test
     void malformed_tokens_are_rejected() {
         JwtService service = service(properties(KEY_ONE, "k1", "", ""), clock);
-        for (String bad : new String[] {null, "", "abc", "a.b", "a.b.c", "a.b.c.d", "...."}) {
+        String valid = service.issueAccessToken(1L, List.of("CUSTOMER"), 0).token();
+        String[] parts = valid.split("\\.");
+        List<String> malformed = List.of(
+                "",
+                "abc",
+                parts[0] + "." + parts[1],
+                parts[0] + "." + parts[1] + ".",
+                valid + ".extra",
+                parts[0] + "." + parts[1] + ".@@@",
+                parts[0] + "." + parts[1] + ".ab+cd/ef",
+                "@@@." + parts[1] + "." + parts[2],
+                parts[0] + ".@@@." + parts[2],
+                "....");
+        for (String bad : malformed) {
             assertThatThrownBy(() -> service.parse(bad))
                     .isInstanceOf(JwtService.TokenValidationException.class);
         }
+        assertThatThrownBy(() -> service.parse(null))
+                .isInstanceOf(JwtService.TokenValidationException.class);
     }
 
     static AuthProperties properties(String key, String keyId, String previousKey, String previousKeyId) {
