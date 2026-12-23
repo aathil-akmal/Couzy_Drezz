@@ -44,7 +44,7 @@ not run (local equivalents are recorded below).
 10. **Extra environment variables.** Added and documented in `.env.example` and
     `backend/.env.example`: `JWT_PREVIOUS_SIGNING_KEY`, `JWT_PREVIOUS_KEY_ID`, `JWT_ISSUER`,
     `JWT_AUDIENCE`, `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, `WEB_BASE_URL`,
-    `RESET_IP_RATE_LIMIT`.
+    `RESET_IP_RATE_LIMIT`, `TRUSTED_PROXIES`.
 11. **Frontend paths.** `/forgot-password` (request link), `/reset-password?token=...`,
     `/account/profile`, `/account/password`, `/admin`, plus `/login` and `/register`; `/account`
     redirects to `/account/profile`. The `returnTo` allowlist covers `/`, `/account`, `/admin`,
@@ -69,8 +69,19 @@ not run (local equivalents are recorded below).
 - **JWT.** No extra JWT dependency was added. `JwtService` implements HS256 with the JDK `Mac` and
   Jackson 3, pins `alg=HS256`, validates `iss`, `aud`, `exp`, `iat` and `kid` (active or previous
   key, with a 60-second skew and future-`iat` rejection), and issues `sub`, `roles`, `jti`, `iat`,
-  `exp` and `ver`. Startup fails if the signing key is missing or shorter than 32 bytes. The access
-  token TTL is 15 minutes by default.
+  `exp` and `ver`. The HMAC signature is compared with `MessageDigest.isEqual` (constant time), and
+  tokens with missing/extra segments, empty signatures or non-base64url characters are rejected as
+  `401 INVALID_TOKEN`. Startup fails if the signing key is missing or shorter than 32 bytes. The
+  access token TTL is 15 minutes by default.
+- **Client IP.** `RequestInfo` uses `request.getRemoteAddr()` by default and ignores
+  `X-Forwarded-For`, so an untrusted client cannot forge its address. When the immediate peer is
+  listed in `TRUSTED_PROXIES` (comma-separated literal IPs or CIDR blocks), `RequestInfo` walks
+  `X-Forwarded-For` from right to left and stops at the first untrusted hop; malformed hops fall
+  back to the last trusted address. The resolved IP feeds login throttling, the forgot-password IP
+  budget, refresh-token rows and audit rows. The default is remote-address-only.
+- **Limiters.** Both in-memory limiters are bounded. Expired keys/windows are swept when the window
+  has elapsed, every 256 writes, and tracked entries are capped (10,000 keys per map, oldest entry
+  evicted when full) so rotating emails or IPs cannot grow memory without bound.
 - **Refresh cookies.** Refresh tokens are 256-bit random secrets stored only as SHA-256 hashes,
   single-use and rotated on every refresh, with family tracking and a 14-day expiry. The
   `refresh_token` cookie is `HttpOnly`, `Secure` outside `dev` (`COOKIE_SECURE`, default `true` in
@@ -88,13 +99,17 @@ not run (local equivalents are recorded below).
 - **Throttling.** Login failures are tracked per `(IP, email)` for 5 failures in a rolling
   15-minute window and return `429 RATE_LIMITED` with `Retry-After`. Forgot-password requests use
   fixed hourly windows of 3 per normalized email and 10 per IP. Both stores are in-memory
-  singletons, consistent with the confirmed single-instance deployment decision.
-- **Password reset.** Reset tokens are 32 random bytes in URL-safe form, stored as SHA-256, valid
-  for 30 minutes, single-use and supersede older tokens. Every token failure returns the identical
-  `400 INVALID_RESET_TOKEN` problem; completion revokes all refresh families and bumps
-  `token_version`. Every forgot request and completion writes an audit row. The reset URL is
-  written to the outbox payload in the same transaction; the logging sender logs only the template,
-  outbox id and masked recipient.
+  singletons, consistent with the confirmed single-instance deployment decision; expired and excess
+  entries are evicted as described above.
+- **Password reset.** Reset tokens are 32 random bytes in URL-safe form, stored only as SHA-256 in
+  `password_reset_tokens.token_hash` (never in raw form), valid for 30 minutes, single-use and
+  supersede older tokens. Every token failure returns the identical `400 INVALID_RESET_TOKEN`
+  problem; completion revokes all refresh families and bumps `token_version`. Every forgot request
+  and completion writes an audit row without the raw token. The reset URL is written to
+  `notification_outbox.payload` in the same transaction, then scrubbed to `{}` when the row becomes
+  `SENT` or reaches the terminal `FAILED` state; the logging sender logs only the template, outbox
+  id and masked recipient. Dedup keys and audit details carry only hash prefixes, never the raw
+  token.
 - **Admin bootstrap CLI.** `AdminBootstrapRunner` activates only with `--bootstrap-admin`, reads
   `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` only from the environment, validates the
   password policy, never logs credentials, and closes the context with `SpringApplication.exit`.
@@ -122,6 +137,11 @@ not run (local equivalents are recorded below).
   account pages; `AdminShell` and the admin dashboard are separate lazy chunks at `/admin`.
   Forms use React Hook Form with Zod schemas, inline field errors, server `fieldErrors` mapping and
   the existing design tokens; a small local Zod resolver avoids a new dependency.
+- **Reset page.** `ResetPasswordPage` keeps the reset token in component state only and immediately
+  replaces the history entry with the token query parameter removed (React Router replace
+  navigation backed by `history.replaceState`), preserving any other query parameters. The page and
+  `index.html` load no third-party resources: fonts are bundled locally from `@fontsource-variable`
+  packages and all scripts/styles are self-hosted.
 - **Test infrastructure choices.** MySQL integration tests use Testcontainers with a shared MySQL
   instance and timezone-safe SQL (`UTC_TIMESTAMP()`/`DATE_SUB`, `TIMESTAMPDIFF`) where JDBC
   `Timestamp` would shift by the JVM zone. Test-scoped probes and a capturing notification sender
@@ -131,13 +151,13 @@ not run (local equivalents are recorded below).
 
 ## Verification performed locally
 
-- Backend: `./mvnw -B -ntp clean verify` (JDK 21, Docker + MySQL 8 Testcontainers) — **81 tests in
-  24 suites, 0 failures, 0 errors, 0 skipped**, including unit tests, `OpenApiConformanceTest`, the
+- Backend: `./mvnw -B -ntp clean verify` (JDK 21, Docker + MySQL 8 Testcontainers) — **95 tests in
+  28 suites, 0 failures, 0 errors, 0 skipped**, including unit tests, `OpenApiConformanceTest`, the
   data-driven Section 8.6 authorization matrix (which fails when a controller route lacks a case),
   auth flows, refresh reuse, password reset/change, JWT negatives, security controls, admin
   bootstrap, ArchUnit boundaries and migration tests.
 - Frontend: `npm ci`, `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test`,
-  `npm run build` — **69 tests in 6 files, all passing**. Overall `npm ci` reported 0
+  `npm run build` — **70 tests in 6 files, all passing**. Overall `npm ci` reported 0
   vulnerabilities. The production build reports Vite's non-fatal chunk-size warning for the main
   bundle (the admin shell/dashboard are separate lazy chunks).
 - Security equivalents: Gitleaks v8.30.1 `detect --source . --no-git --redact --verbose` found
@@ -204,15 +224,25 @@ curl -i -b cookies.txt -c cookies.txt -X POST \
   -H 'X-Requested-With: XMLHttpRequest' -H 'Origin: http://localhost:5173' \
   http://localhost:8080/api/v1/auth/logout       # 204, cookie cleared
 
-# 7. Password recovery: forgot always returns 202; inspect the local outbox for the reset link
+# 7. Password recovery: forgot always returns 202.
 curl -i -X POST -H 'Content-Type: application/json' \
   -d "{\"email\":\"$CUSTOMER_EMAIL\"}" \
   http://localhost:8080/api/v1/auth/password/forgot
-docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot couzy_drezz -N -e "
-  SELECT JSON_UNQUOTE(JSON_EXTRACT(payload, \"$.resetUrl\")) FROM notification_outbox ORDER BY id DESC LIMIT 1;"'
-# extract the token query value into RESET_TOKEN; export NEW_PASSWORD from your environment
+#    The logging sender does not print the reset link, and the outbox row is dispatched
+#    immediately: status is SENT and payload has been scrubbed to {}.
+docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot couzy_drezz -e "
+  SELECT status, CAST(payload AS CHAR) AS payload FROM notification_outbox ORDER BY id DESC LIMIT 1;"'
+#    expect status=SENT and payload={}. The raw token is not stored anywhere readable:
+#    password_reset_tokens.token_hash is a one-way SHA-256 of the token. For a local
+#    API reset, insert a known local token hash (shown in step 9 too):
+docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot couzy_drezz -e "
+  INSERT INTO password_reset_tokens (user_id, token_hash, expires_at, requested_ip, created_at)
+  SELECT id, SHA2(\"local-api-reset-token\", 256), DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 30 MINUTE),
+         \"127.0.0.1\", UTC_TIMESTAMP(6)
+  FROM users WHERE email = \"amaya.perera@example.test\";"'
+# export NEW_PASSWORD from your environment
 curl -i -X POST -H 'Content-Type: application/json' \
-  -d "{\"token\":\"$RESET_TOKEN\",\"newPassword\":\"$NEW_PASSWORD\"}" \
+  -d "{\"token\":\"local-api-reset-token\",\"newPassword\":\"$NEW_PASSWORD\"}" \
   http://localhost:8080/api/v1/auth/password/reset   # 204; all sessions revoked
 
 # 8. One-time admin bootstrap CLI (reads credentials only from the environment)
@@ -223,6 +253,23 @@ BOOTSTRAP_ADMIN_EMAIL=admin@example.test \
 # a second run is a no-op; BOOTSTRAP_ADMIN_PASSWORD comes from .env and must meet the policy
 
 # 9. Browser check: open http://localhost:5173
+#    Forgot-password/reset browser walkthrough (works locally without SMTP):
+#    1) Open http://localhost:5173/forgot-password, enter amaya.perera@example.test and submit.
+#       The UI confirms a link is on its way (backend returns 202).
+#    2) The Phase 1 logging sender does not print the link and notification_outbox.payload
+#       (JSON column, $.resetUrl before dispatch) is scrubbed to {} once status is SENT, so
+#       create a known local reset token row for the browser instead:
+docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot couzy_drezz -e "
+  INSERT INTO password_reset_tokens (user_id, token_hash, expires_at, requested_ip, created_at)
+  SELECT id, SHA2(\"local-browser-reset-token\", 256), DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 30 MINUTE),
+         \"127.0.0.1\", UTC_TIMESTAMP(6)
+  FROM users WHERE email = \"amaya.perera@example.test\";"'
+#    3) Open http://localhost:5173/reset-password?token=local-browser-reset-token in the browser.
+#       The token is read into component state and removed from the address bar immediately.
+#       Enter and confirm a new password (at least 8 characters with a letter and a digit),
+#       submit, then sign in at /login with the new password (if step 7 ran, use that new
+#       password or reset again here).
+#    Other browser checks:
 #    - sign in as the customer, go to /account/profile, reload (session silently restored),
 #      and sign out (redirected home, cookie cleared)
 #    - as admin, /admin loads the separate admin shell; as customer, /admin is redirected away
@@ -233,11 +280,28 @@ BOOTSTRAP_ADMIN_EMAIL=admin@example.test \
 docker compose down
 ```
 
+## Phase 6 data-retention tasks (recorded, not built in Phase 1)
+
+These tables grow with normal use and have no cleanup job in Phase 1. Phase 6 must add scheduled,
+batched cleanup/archival (with monitoring and indexes) for each:
+
+| Table | Growth source | Phase 6 task and suggested retention |
+| --- | --- | --- |
+| `refresh_tokens` | Every login, refresh rotation and reuse revocation adds a row (rows are revoked, not deleted) | Delete rows whose `expires_at` is more than **30 days** in the past (covers expired and revoked history); keep recently revoked rows so reuse detection still sees them. Use `idx_refresh_tokens_user_expires`. |
+| `password_reset_tokens` | Every forgot-password request and reset completion adds a row | Delete rows that are used or expired once `expires_at` is more than **7 days** in the past. Deletion is safe for the uniform `INVALID_RESET_TOKEN` response because only hashes are stored. |
+| `security_audit_log` | Append-only audit rows for every auth/security event | Retain **180 days** in the hot table (extend to 365 days if compliance requires), archiving older rows to cold storage if needed before purging in batches using `idx_security_audit_log_created_at`. |
+| `notification_outbox` | One row per notification (password resets now, more templates later); payload is already scrubbed on `SENT`/terminal `FAILED` | Delete `SENT` and terminal `FAILED` rows older than **30 days** via the Phase 5/6 outbox scheduler; keep `PENDING`/`SENDING` monitored and retried, never silently purged. |
+
 ## Carried to later phases
 
 - Phase 2+ owns catalog/product, cart/checkout, order, payment, review and address tables and APIs;
   `returnTo` already allowlists `/cart` and `/checkout`, and the cart badge reset hook is in place.
 - Phase 5 replaces the logging notification sender with the SMTP/outbox drain and retry/backoff
-  scheduler; `SMTP_*` remains a placeholder until then.
+  scheduler; `SMTP_*` remains a placeholder until then. The retry drain must keep the payload until
+  the final attempt and scrub it on terminal failure.
+- Phase 6 must configure and review `TRUSTED_PROXIES` for the real reverse-proxy/load-balancer
+  topology: ensure each trusted proxy overwrites or safely appends `X-Forwarded-For`, do not expose
+  the backend directly, and revisit IP throttling (shared store) if deployment becomes
+  multi-instance. Phase 6 also owns the data-retention tasks in the table above.
 - The Phase 0 carry-over items (problem+json `401`/`403`) are implemented and tested in Phase 1.
 - Refunds migration notes carried from Phase 0 still apply in Phase 4.
