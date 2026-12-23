@@ -77,7 +77,9 @@ class PasswordResetIntegrationTest extends AbstractMySqlIntegrationTest {
         assertThat(dedupKey).startsWith("password_reset:" + userId + ":").doesNotContain(rawToken);
         assertThat(dedupKey.substring(("password_reset:" + userId + ":").length()))
                 .isEqualTo(TokenGenerator.sha256Hex(rawToken).substring(0, 12));
-        assertThat((String) outboxRow.get("payload")).contains(resetUrl);
+        // The reset link is scrubbed from the payload once delivery reaches SENT.
+        String storedPayload = (String) outboxRow.get("payload");
+        assertThat(storedPayload).isEqualTo("{}").doesNotContain(resetUrl).doesNotContain(rawToken);
 
         List<Map<String, Object>> requestedAudits = jdbcTemplate.queryForList(
                 "SELECT actor_user_id, actor_email, CAST(detail AS CHAR) AS detail FROM security_audit_log "

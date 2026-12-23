@@ -143,13 +143,24 @@ public class NotificationOutboxEntity {
         this.sentAt = now;
         this.lastError = null;
         this.updatedAt = now;
+        scrubPayload();
     }
 
+    /**
+     * Marks a terminal delivery failure and clears the payload. Phase 5 retries
+     * must keep the payload during interim attempts and call this only after the
+     * final failed attempt.
+     */
     public void markFailed(String error, Instant now) {
         this.status = "FAILED";
         this.attempts += 1;
         String truncated = error == null ? "Delivery failed." : error;
         this.lastError = truncated.length() > 500 ? truncated.substring(0, 500) : truncated;
         this.updatedAt = now;
+        scrubPayload();
+    }
+
+    private void scrubPayload() {
+        this.payload = "{}";
     }
 }
