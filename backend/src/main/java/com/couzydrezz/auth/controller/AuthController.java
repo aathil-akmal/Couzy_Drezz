@@ -49,16 +49,19 @@ public class AuthController {
     private final RefreshSessionService refreshSessionService;
     private final AuthCookieService cookieService;
     private final OriginGuard originGuard;
+    private final RequestInfo requestInfo;
 
     public AuthController(
             AuthService authService,
             RefreshSessionService refreshSessionService,
             AuthCookieService cookieService,
-            OriginGuard originGuard) {
+            OriginGuard originGuard,
+            RequestInfo requestInfo) {
         this.authService = authService;
         this.refreshSessionService = refreshSessionService;
         this.cookieService = cookieService;
         this.originGuard = originGuard;
+        this.requestInfo = requestInfo;
     }
 
     @PostMapping("/register")
@@ -82,7 +85,7 @@ public class AuthController {
             HttpServletRequest httpRequest,
             HttpServletResponse response) {
         SessionResult session = authService.register(
-                request, RequestInfo.ip(httpRequest), RequestInfo.userAgent(httpRequest));
+                request, requestInfo.ip(httpRequest), RequestInfo.userAgent(httpRequest));
         cookieService.writeRefreshCookie(response, session.rawRefreshToken());
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -119,7 +122,7 @@ public class AuthController {
             HttpServletRequest httpRequest,
             HttpServletResponse response) {
         SessionResult session = authService.login(
-                request, RequestInfo.ip(httpRequest), RequestInfo.userAgent(httpRequest));
+                request, requestInfo.ip(httpRequest), RequestInfo.userAgent(httpRequest));
         cookieService.writeRefreshCookie(response, session.rawRefreshToken());
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         return ResponseEntity.ok(session.response());
@@ -154,7 +157,7 @@ public class AuthController {
                 throw invalidToken();
             }
             SessionResult session = refreshSessionService.refresh(
-                    rawToken.get(), RequestInfo.ip(httpRequest), RequestInfo.userAgent(httpRequest));
+                    rawToken.get(), requestInfo.ip(httpRequest), RequestInfo.userAgent(httpRequest));
             cookieService.writeRefreshCookie(response, session.rawRefreshToken());
             response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
             return ResponseEntity.ok(session.response());
@@ -189,7 +192,7 @@ public class AuthController {
         originGuard.requireTrustedRequest(httpRequest);
         Optional<String> rawToken = cookieService.readRefreshCookie(httpRequest);
         refreshSessionService.logout(
-                rawToken.orElse(null), RequestInfo.ip(httpRequest), RequestInfo.userAgent(httpRequest));
+                rawToken.orElse(null), requestInfo.ip(httpRequest), RequestInfo.userAgent(httpRequest));
         cookieService.clearRefreshCookie(response);
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         return ResponseEntity.noContent().build();
@@ -212,7 +215,7 @@ public class AuthController {
             @Valid @RequestBody ForgotPasswordRequest request,
             HttpServletRequest httpRequest) {
         authService.forgotPassword(
-                request, RequestInfo.ip(httpRequest), RequestInfo.userAgent(httpRequest));
+                request, requestInfo.ip(httpRequest), RequestInfo.userAgent(httpRequest));
         return ResponseEntity.status(HttpStatus.ACCEPTED).build();
     }
 
@@ -231,7 +234,7 @@ public class AuthController {
             @Valid @RequestBody ResetPasswordRequest request,
             HttpServletRequest httpRequest) {
         authService.resetPassword(
-                request, RequestInfo.ip(httpRequest), RequestInfo.userAgent(httpRequest));
+                request, requestInfo.ip(httpRequest), RequestInfo.userAgent(httpRequest));
         return ResponseEntity.noContent().build();
     }
 

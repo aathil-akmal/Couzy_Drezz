@@ -52,6 +52,10 @@ app:
   version: ${APP_VERSION:0.1.0-SNAPSHOT}
   cors:
     allowed-origins: ${ALLOWED_ORIGINS:http://localhost:5173}
+  security:
+    # Comma-separated IPs/CIDRs of reverse proxies trusted to supply X-Forwarded-For.
+    # Empty (default) uses request.getRemoteAddr() only.
+    trusted-proxies: ${TRUSTED_PROXIES:}
   auth:
     issuer: ${JWT_ISSUER:couzy-drezz-api}
     audience: ${JWT_AUDIENCE:couzy-drezz-web}

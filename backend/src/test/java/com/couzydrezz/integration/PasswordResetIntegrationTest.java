@@ -341,6 +341,31 @@ class PasswordResetIntegrationTest extends AbstractMySqlIntegrationTest {
                 .andExpect(status().isAccepted());
     }
 
+    @Test
+    void forgot_password_ip_limit_ignores_forwarded_for_by_default() throws Exception {
+        String sharedIp = "10.30.2.1";
+        for (int attempt = 1; attempt <= 10; attempt++) {
+            int hop = attempt;
+            mockMvc.perform(jsonPost(
+                            "/api/v1/auth/password/forgot", body("email", uniqueEmail("forgot-xff-" + hop)))
+                            .header("X-Forwarded-For", "203.0.113." + hop)
+                            .with(request -> {
+                                request.setRemoteAddr(sharedIp);
+                                return request;
+                            }))
+                    .andExpect(status().isAccepted());
+        }
+        mockMvc.perform(jsonPost(
+                        "/api/v1/auth/password/forgot", body("email", uniqueEmail("forgot-xff-11")))
+                        .header("X-Forwarded-For", "203.0.113.99")
+                        .with(request -> {
+                            request.setRemoteAddr(sharedIp);
+                            return request;
+                        }))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("RATE_LIMITED"));
+    }
+
     private static String extractToken(String resetUrl) {
         Matcher matcher = TOKEN_PATTERN.matcher(resetUrl);
         assertThat(matcher.find()).as("reset URL must carry a token query parameter").isTrue();

@@ -39,10 +39,13 @@ public class PasswordController {
 
     private final AuthService authService;
     private final AuthCookieService cookieService;
+    private final RequestInfo requestInfo;
 
-    public PasswordController(AuthService authService, AuthCookieService cookieService) {
+    public PasswordController(
+            AuthService authService, AuthCookieService cookieService, RequestInfo requestInfo) {
         this.authService = authService;
         this.cookieService = cookieService;
+        this.requestInfo = requestInfo;
     }
 
     @PutMapping
@@ -72,7 +75,7 @@ public class PasswordController {
             HttpServletRequest httpRequest,
             HttpServletResponse response) {
         SessionResult session = authService.changePassword(
-                principal.userId(), request, RequestInfo.ip(httpRequest), RequestInfo.userAgent(httpRequest));
+                principal.userId(), request, requestInfo.ip(httpRequest), RequestInfo.userAgent(httpRequest));
         cookieService.writeRefreshCookie(response, session.rawRefreshToken());
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         return ResponseEntity.ok(session.response());

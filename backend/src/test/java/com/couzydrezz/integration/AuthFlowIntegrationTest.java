@@ -398,6 +398,39 @@ class AuthFlowIntegrationTest extends AbstractMySqlIntegrationTest {
     }
 
     @Test
+    void forwarded_for_is_ignored_for_login_throttling_by_default() throws Exception {
+        TestSupport.CustomerSession customer = registerCustomer(mockMvc, "throttle-xff");
+        String ip = "10.9.10.1";
+
+        for (int attempt = 1; attempt <= 5; attempt++) {
+            int hop = attempt;
+            mockMvc.perform(jsonPost(
+                            "/api/v1/auth/login", body("email", customer.email(), "password", "WrongPass123"))
+                            .header("X-Forwarded-For", "203.0.113." + hop)
+                            .with(request -> {
+                                request.setRemoteAddr(ip);
+                                return request;
+                            }))
+                    .andExpect(status().isUnauthorized());
+        }
+        mockMvc.perform(jsonPost(
+                        "/api/v1/auth/login", body("email", customer.email(), "password", VALID_PASSWORD))
+                        .header("X-Forwarded-For", "203.0.113.99")
+                        .with(request -> {
+                            request.setRemoteAddr(ip);
+                            return request;
+                        }))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("RATE_LIMITED"));
+
+        List<String> recordedIps = jdbcTemplate.queryForList(
+                "SELECT ip_address FROM security_audit_log WHERE actor_email = ? AND action = 'LOGIN_FAILURE'",
+                String.class,
+                customer.email());
+        assertThat(recordedIps).isNotEmpty().containsOnly(ip);
+    }
+
+    @Test
     void logout_revokes_only_the_current_family_clears_the_cookie_and_is_idempotent() throws Exception {
         TestSupport.CustomerSession familyOne = registerCustomer(mockMvc, "logout");
         TestSupport.CustomerSession familyTwo =
