@@ -1,7 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useMutation } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { TextField } from '../../../components/ui/TextField';
 import { zodResolver } from '../../../lib/zodResolver';
@@ -12,10 +17,37 @@ import { applyServerFieldErrors } from '../formErrors';
 
 export function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
-  const token = searchParams.get('token');
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [token] = useState<string | null>(() => searchParams.get('token'));
   const [completed, setCompleted] = useState(false);
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!searchParams.has('token')) {
+      return;
+    }
+    const nextSearchParams = new URLSearchParams(searchParams);
+    nextSearchParams.delete('token');
+    const query = nextSearchParams.toString();
+    // Keep the token in component state only; replace the history entry so it
+    // disappears from the address bar without adding a back-button entry.
+    navigate(
+      {
+        pathname: location.pathname,
+        search: query ? `?${query}` : '',
+        hash: location.hash,
+      },
+      { replace: true, state: location.state },
+    );
+  }, [
+    location.hash,
+    location.pathname,
+    location.state,
+    navigate,
+    searchParams,
+  ]);
 
   const {
     register,

@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { getAccessToken } from '../session/authSession';
@@ -360,6 +360,42 @@ describe('ResetPasswordPage', () => {
     expect(
       screen.getByRole('link', { name: /request a new reset link/i }),
     ).toHaveAttribute('href', '/forgot-password');
+  });
+
+  it('removes the token from the address bar after reading it and still submits it', async () => {
+    const user = userEvent.setup();
+    let submitted: Record<string, unknown> | null = null;
+    server.use(
+      http.post('*/api/v1/auth/password/reset', async ({ request }) => {
+        submitted = (await request.json()) as Record<string, unknown>;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { router } = renderApp({
+      initialEntry: '/reset-password?token=address-bar-token&source=email',
+    });
+
+    await screen.findByLabelText('New password');
+    await waitFor(() =>
+      expect(router.state.location.search).toBe('?source=email'),
+    );
+    expect(router.state.location.search).not.toContain('address-bar-token');
+
+    await user.type(screen.getByLabelText('New password'), 'NewPass123');
+    await user.type(
+      screen.getByLabelText('Confirm new password'),
+      'NewPass123',
+    );
+    await user.click(screen.getByRole('button', { name: /update password/i }));
+
+    expect(
+      await screen.findByText(/your password has been updated/i),
+    ).toBeInTheDocument();
+    expect(submitted).toEqual({
+      token: 'address-bar-token',
+      newPassword: 'NewPass123',
+    });
+    expect(router.state.location.search).toBe('?source=email');
   });
 
   it('validates matching passwords inline before calling the API', async () => {
