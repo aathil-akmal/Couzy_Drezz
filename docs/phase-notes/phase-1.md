@@ -280,6 +280,18 @@ docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroo
 docker compose down
 ```
 
+### Windows Command Prompt (`cmd.exe`): admin bootstrap
+
+The `cmd.exe` equivalent of step 8. Run these from an interactive Command Prompt at the repository root, with MySQL up, the backend already running, and the jar built by step 1. Fill `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` in `.env` first; the CLI reads both from the environment.
+
+```bat
+cd /d "D:\SLIIT\Own Project\Couzy Drezz"
+for /f "usebackq eol=# tokens=1,* delims==" %L in (".env") do @set "%L=%M"
+java -jar backend\target\couzy-drezz-backend-0.1.0-SNAPSHOT.jar --spring.main.web-application-type=none --bootstrap-admin
+```
+
+The `for /f` line loads every `KEY=VALUE` line from `.env` (skipping `#` comments and preserving `=`/`&` inside values such as `DB_URL`). `--spring.main.web-application-type=none` runs the one-off CLI without starting a web server, so it does not conflict with the already-running backend on port 8080. A second run is a no-op. If you put the commands in a `.cmd`/`.bat` file instead of typing them at the prompt, use `%%L` and `%%M` in the `for /f` line.
+
 ## Phase 6 data-retention tasks (recorded, not built in Phase 1)
 
 These tables grow with normal use and have no cleanup job in Phase 1. Phase 6 must add scheduled,
