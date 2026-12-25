@@ -58,7 +58,7 @@ class SecurityControlsIntegrationTest extends AbstractMySqlIntegrationTest {
         MvcResult notFound = mockMvc.perform(get("/api/v1/products/missing"))
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"))
+                .andExpect(jsonPath("$.code").value("PRODUCT_NOT_FOUND"))
                 .andReturn();
         assertSecurityHeaders(notFound.getResponse());
 
