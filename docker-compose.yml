@@ -13,7 +13,7 @@ services:
       DB_MIGRATION_USER: ${DB_MIGRATION_USER}
       DB_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD}
     ports:
-      - "${DB_PORT:-3306}:3306"
+      - "127.0.0.1:${DB_PORT:-3306}:3306"
     volumes:
       - mysql_data:/var/lib/mysql
       - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro

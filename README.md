@@ -106,7 +106,10 @@ run when Docker is available and are skipped automatically without Docker. They 
   git-ignored; `.env.example` (root and `frontend/.env.example`) contains placeholders and public
   values only.
 - `DB_APP_USER` is granted `SELECT, INSERT, UPDATE, DELETE` only; `DB_MIGRATION_USER` owns DDL
-  and is used only by Flyway. `DB_ROOT_PASSWORD` and `DB_PORT` are local Docker helpers.
+  and is used only by Flyway. `DB_ROOT_PASSWORD` and `DB_PORT` are local Docker helpers. Docker
+  Compose publishes MySQL on `127.0.0.1:${DB_PORT}` only (never on all interfaces); keep
+  `DB_URL`'s port equal to `DB_PORT`. Local passwords must not be trivial: use long, unique
+  random values for the app, migration and root accounts, and never commit `.env`.
 - The frontend receives only `VITE_SITE_ORIGIN` and `VITE_API_BASE_PATH`; never put a secret in a
   `VITE_*` variable.
 - Spring profiles: `dev` (default, OpenAPI/Swagger enabled), `test`, `prod` (OpenAPI disabled).
