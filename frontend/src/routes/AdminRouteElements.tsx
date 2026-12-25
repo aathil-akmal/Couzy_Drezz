@@ -4,6 +4,25 @@ const LazyAdminShell = lazy(() => import('../components/layout/AdminShell'));
 const LazyAdminDashboardPage = lazy(
   () => import('../features/admin/dashboard/AdminDashboardPage'),
 );
+const LazyAdminProductsPage = lazy(
+  () => import('../features/admin/products/AdminProductsPage'),
+);
+const LazyAdminProductEditorPage = lazy(
+  () => import('../features/admin/products/AdminProductEditorPage'),
+);
+const LazyAdminCategoriesPage = lazy(() =>
+  import('../features/admin/categories/AdminCategoriesPage').then((module) => ({
+    default: module.AdminCategoriesOnlyPage,
+  })),
+);
+const LazyAdminAttributesPage = lazy(() =>
+  import('../features/admin/categories/AdminCategoriesPage').then((module) => ({
+    default: module.AdminAttributesPage,
+  })),
+);
+const LazyAdminInventoryPage = lazy(
+  () => import('../features/admin/inventory/AdminInventoryPage'),
+);
 
 function AdminLoading({ label }: { label: string }) {
   return (
@@ -29,6 +48,46 @@ export function AdminDashboardRoute() {
   return (
     <Suspense fallback={<AdminLoading label="Loading the admin dashboard…" />}>
       <LazyAdminDashboardPage />
+    </Suspense>
+  );
+}
+
+export function AdminProductsRoute() {
+  return (
+    <Suspense fallback={<AdminLoading label="Loading products…" />}>
+      <LazyAdminProductsPage />
+    </Suspense>
+  );
+}
+
+export function AdminProductEditorRoute() {
+  return (
+    <Suspense fallback={<AdminLoading label="Loading the product editor…" />}>
+      <LazyAdminProductEditorPage />
+    </Suspense>
+  );
+}
+
+export function AdminCategoriesRoute() {
+  return (
+    <Suspense fallback={<AdminLoading label="Loading categories…" />}>
+      <LazyAdminCategoriesPage />
+    </Suspense>
+  );
+}
+
+export function AdminAttributesRoute() {
+  return (
+    <Suspense fallback={<AdminLoading label="Loading colours and sizes…" />}>
+      <LazyAdminAttributesPage />
+    </Suspense>
+  );
+}
+
+export function AdminInventoryRoute() {
+  return (
+    <Suspense fallback={<AdminLoading label="Loading inventory…" />}>
+      <LazyAdminInventoryPage />
     </Suspense>
   );
 }

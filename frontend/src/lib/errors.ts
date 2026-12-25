@@ -77,7 +77,42 @@ export function messageForProblem(
       return 'You do not have permission to do that.';
     case 'VALIDATION_FAILED':
       return problem.detail ?? 'Please check the highlighted fields.';
+    case 'PRODUCT_NOT_FOUND':
+      return 'This piece is no longer available.';
+    case 'RESOURCE_NOT_FOUND':
+      return 'We couldn’t find what you were looking for.';
+    case 'SLUG_TAKEN':
+      return 'That slug is already in use.';
+    case 'SIZE_CODE_TAKEN':
+      return 'That size code is already in use.';
+    case 'CATEGORY_CYCLE':
+      return 'A category cannot be moved inside itself or one of its descendants.';
+    case 'SKU_TAKEN':
+      return 'That SKU is already assigned to another variant.';
+    case 'STALE_RESOURCE':
+      return 'This was changed elsewhere. Reload the latest version and try again.';
+    case 'PRODUCT_NOT_PUBLISHABLE':
+      return 'Publishing requires at least one active variant and a primary image.';
+    case 'RESOURCE_IN_USE':
+      return problem.detail ?? 'This item is in use and cannot be removed.';
+    case 'INVENTORY_BELOW_RESERVED':
+      return 'Stock cannot be adjusted below the quantity reserved.';
+    case 'FILE_TOO_LARGE':
+      return 'The image is larger than the 5 MB limit.';
+    case 'UNSUPPORTED_MEDIA_TYPE':
+      return 'Only JPEG, PNG or WebP images are accepted.';
     default:
       return problem.detail ?? fallback;
   }
+}
+
+/** Copies API fieldErrors into a simple field-to-message map. */
+export function fieldErrorMap(
+  problem: ApiProblem | null,
+): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const violation of problem?.fieldErrors ?? []) {
+    map[violation.field] = violation.message;
+  }
+  return map;
 }
