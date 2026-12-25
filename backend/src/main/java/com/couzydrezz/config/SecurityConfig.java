@@ -1,5 +1,8 @@
 package com.couzydrezz.config;
 
+import com.couzydrezz.security.JwtAuthenticationFilter;
+import com.couzydrezz.security.ProblemAccessDeniedHandler;
+import com.couzydrezz.security.ProblemAuthenticationEntryPoint;
 import java.util.List;
 import org.springframework.boot.health.actuate.endpoint.HealthEndpoint;
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
@@ -7,23 +10,32 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
- * Phase 0 security posture: the application health endpoint is public and every
- * other request on the main port is denied by default. Actuator health is served
- * on the separate localhost-only management port and permitted only there.
- * Session, JWT and role rules arrive in Phase 1.
+ * Security posture for Phase 1 (Sections 8.1 to 8.6):
+ *
+ * <ul>
+ *   <li>actuator health stays public only on the separate management port;
+ *   <li>the main port is stateless and uses the JWT filter plus path rules from
+ *       the Section 8.6 table;
+ *   <li>anonymous access to protected routes returns 401 problem+json and
+ *       authenticated-but-forbidden access returns 403 problem+json;
+ *   <li>method security ({@code @PreAuthorize}) backs admin controllers.
+ * </ul>
  */
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity
 public class SecurityConfig {
 
     @Bean
@@ -42,7 +54,8 @@ public class SecurityConfig {
 
     @Bean
     @Order(2)
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthenticationFilter jwtAuthenticationFilter)
+            throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> {})
@@ -52,7 +65,34 @@ public class SecurityConfig {
                 .logout(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(HttpMethod.GET, "/api/v1/health").permitAll()
-                        .anyRequest().denyAll());
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/products/**",
+                                "/api/v1/categories/**",
+                                "/api/v1/catalog/**")
+                        .permitAll()
+                        .requestMatchers(
+                                "/api/v1/auth/register",
+                                "/api/v1/auth/login",
+                                "/api/v1/auth/refresh",
+                                "/api/v1/auth/logout",
+                                "/api/v1/auth/password/forgot",
+                                "/api/v1/auth/password/reset")
+                        .permitAll()
+                        .requestMatchers("/api/v1/webhooks/payments/**")
+                        .permitAll()
+                        .requestMatchers("/api/v1/account/**")
+                        .hasAnyRole("CUSTOMER", "ADMIN")
+                        .requestMatchers("/api/v1/cart/**", "/api/v1/checkout/**")
+                        .authenticated()
+                        .requestMatchers("/api/v1/admin/**")
+                        .hasRole("ADMIN")
+                        .anyRequest()
+                        .denyAll())
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint(new ProblemAuthenticationEntryPoint())
+                        .accessDeniedHandler(new ProblemAccessDeniedHandler()))
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
 
@@ -61,7 +101,8 @@ public class SecurityConfig {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(properties.cors().allowedOrigins());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key"));
+        configuration.setAllowedHeaders(List.of(
+                "Authorization", "Content-Type", "Idempotency-Key", "X-Requested-With"));
         configuration.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

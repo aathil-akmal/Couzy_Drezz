@@ -52,3 +52,26 @@ app:
   version: ${APP_VERSION:0.1.0-SNAPSHOT}
   cors:
     allowed-origins: ${ALLOWED_ORIGINS:http://localhost:5173}
+  security:
+    # Comma-separated IPs/CIDRs of reverse proxies trusted to supply X-Forwarded-For.
+    # Empty (default) uses request.getRemoteAddr() only.
+    trusted-proxies: ${TRUSTED_PROXIES:}
+  auth:
+    issuer: ${JWT_ISSUER:couzy-drezz-api}
+    audience: ${JWT_AUDIENCE:couzy-drezz-web}
+    signing-key: ${JWT_SIGNING_KEY:}
+    key-id: ${JWT_KEY_ID:primary}
+    previous-signing-key: ${JWT_PREVIOUS_SIGNING_KEY:}
+    previous-key-id: ${JWT_PREVIOUS_KEY_ID:}
+    access-token-ttl: ${ACCESS_TOKEN_TTL:15m}
+    refresh-token-ttl: ${REFRESH_TOKEN_TTL:14d}
+    reset-token-ttl: ${RESET_TOKEN_TTL:30m}
+    user-state-cache-ttl: 60s
+    cookie-secure: ${COOKIE_SECURE:false}
+    bcrypt-cost: ${BCRYPT_COST:12}
+    login-max-failures: ${AUTH_RATE_LIMIT:5}
+    login-window: 15m
+    reset-email-limit: ${RESET_RATE_LIMIT:3}
+    reset-ip-limit: ${RESET_IP_RATE_LIMIT:10}
+    reset-window: 1h
+    web-base-url: ${WEB_BASE_URL:http://localhost:5173}

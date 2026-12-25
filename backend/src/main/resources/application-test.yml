@@ -11,6 +11,14 @@ springdoc:
   swagger-ui:
     enabled: false
 
+app:
+  auth:
+    # Test-only value; never used outside the test profile.
+    signing-key: ${JWT_SIGNING_KEY:test-profile-only-signing-key-not-for-any-real-environment}
+    key-id: test-primary
+    cookie-secure: false
+    web-base-url: http://localhost:5173
+
 logging:
   level:
     root: WARN

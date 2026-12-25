@@ -9,6 +9,10 @@ springdoc:
   swagger-ui:
     enabled: false
 
+app:
+  auth:
+    cookie-secure: ${COOKIE_SECURE:true}
+
 logging:
   level:
     root: INFO
