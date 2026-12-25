@@ -13,6 +13,9 @@
 backend/target/
 backend/.mvn/timing.properties
 *.log
+# Phase 2 local-disk media uploads (never commit uploaded files)
+/uploads/
+/backend/uploads/
 
 # ---------------------------------------------------------------------------
 # Frontend (Node / Vite)

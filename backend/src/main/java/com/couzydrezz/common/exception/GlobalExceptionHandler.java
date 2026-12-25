@@ -155,6 +155,60 @@ public class GlobalExceptionHandler {
         return respond(problem);
     }
 
+    @ExceptionHandler(org.springframework.web.multipart.support.MissingServletRequestPartException.class)
+    ResponseEntity<ProblemDetail> handleMissingPart(
+            org.springframework.web.multipart.support.MissingServletRequestPartException exception,
+            HttpServletRequest request) {
+        ProblemDetail problem = problem(
+                HttpStatus.BAD_REQUEST,
+                "VALIDATION_FAILED",
+                "Validation failed",
+                "One or more fields are invalid.",
+                request,
+                List.of(new FieldViolation(exception.getRequestPartName(), "This part is required.")));
+        return respond(problem);
+    }
+
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    ResponseEntity<ProblemDetail> handleUploadTooLarge(
+            org.springframework.web.multipart.MaxUploadSizeExceededException exception,
+            HttpServletRequest request) {
+        ProblemDetail problem = problem(
+                HttpStatus.PAYLOAD_TOO_LARGE,
+                "FILE_TOO_LARGE",
+                "File too large",
+                "Images must be 5 MB or smaller.",
+                request,
+                List.of());
+        return respond(problem);
+    }
+
+    @ExceptionHandler(org.springframework.dao.OptimisticLockingFailureException.class)
+    ResponseEntity<ProblemDetail> handleOptimisticLock(
+            org.springframework.dao.OptimisticLockingFailureException exception, HttpServletRequest request) {
+        ProblemDetail problem = problem(
+                HttpStatus.CONFLICT,
+                "STALE_RESOURCE",
+                "Stale resource",
+                "The resource was modified by someone else; reload and try again.",
+                request,
+                List.of());
+        return respond(problem);
+    }
+
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    ResponseEntity<ProblemDetail> handleDataIntegrity(
+            org.springframework.dao.DataIntegrityViolationException exception, HttpServletRequest request) {
+        ProblemDetail problem = problem(
+                HttpStatus.CONFLICT,
+                "RESOURCE_IN_USE",
+                "Resource in use",
+                "The change conflicts with existing catalogue data.",
+                request,
+                List.of());
+        return respond(problem);
+    }
+
     @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
     ResponseEntity<ProblemDetail> handleTypeMismatch(
             org.springframework.web.method.annotation.MethodArgumentTypeMismatchException exception,

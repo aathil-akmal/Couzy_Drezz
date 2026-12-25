@@ -69,7 +69,8 @@ public class SecurityConfig {
                                 HttpMethod.GET,
                                 "/api/v1/products/**",
                                 "/api/v1/categories/**",
-                                "/api/v1/catalog/**")
+                                "/api/v1/catalog/**",
+                                "/api/v1/media/**")
                         .permitAll()
                         .requestMatchers(
                                 "/api/v1/auth/register",
