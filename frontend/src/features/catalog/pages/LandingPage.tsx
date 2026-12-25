@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useHealth } from '../hooks/useHealth';
 
 function HealthStatus() {
@@ -63,7 +64,11 @@ function HealthStatus() {
   );
 }
 
-export function LandingPage() {
+export function LandingPage({
+  headerAction,
+}: {
+  headerAction?: ReactNode;
+} = {}) {
   return (
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-offwhite text-ink">
       {/* Soft pastel atmosphere */}
@@ -80,16 +85,19 @@ export function LandingPage() {
         className="pointer-events-none absolute -bottom-24 right-1/4 size-64 rounded-full bg-butter/60 blur-3xl"
       />
 
-      <header className="relative mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
+      <header className="relative mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-3 px-5 py-5 sm:px-8">
         <a
           href="/"
           className="inline-flex min-h-touch items-center font-display text-xl font-semibold tracking-tight text-ink"
         >
           Couzy Drezz
         </a>
-        <span className="hidden rounded-pill border border-line bg-white/70 px-4 py-1.5 text-xs font-medium tracking-[0.18em] text-ink-muted uppercase sm:inline-flex">
-          Colombo · Sri Lanka
-        </span>
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 sm:gap-3">
+          <span className="hidden rounded-pill border border-line bg-white/70 px-4 py-1.5 text-xs font-medium tracking-[0.18em] text-ink-muted uppercase sm:inline-flex">
+            Colombo · Sri Lanka
+          </span>
+          {headerAction}
+        </div>
       </header>
 
       <main className="relative mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-5 py-12 sm:px-8 sm:py-20">

@@ -4,6 +4,7 @@ import {
   type RouteObject,
 } from 'react-router-dom';
 import { AccountShell } from '../components/layout/AccountShell';
+import { LandingAuthNav } from '../components/layout/LandingAuthNav';
 import { ChangePasswordPage } from '../features/auth/pages/ChangePasswordPage';
 import { ForgotPasswordPage } from '../features/auth/pages/ForgotPasswordPage';
 import { LoginPage } from '../features/auth/pages/LoginPage';
@@ -25,7 +26,10 @@ export const routes: RouteObject[] = [
   {
     element: <RootLayout />,
     children: [
-      { path: '/', element: <LandingPage /> },
+      {
+        path: '/',
+        element: <LandingPage headerAction={<LandingAuthNav />} />,
+      },
       { path: '/login', element: <LoginPage /> },
       { path: '/register', element: <RegisterPage /> },
       { path: '/forgot-password', element: <ForgotPasswordPage /> },
