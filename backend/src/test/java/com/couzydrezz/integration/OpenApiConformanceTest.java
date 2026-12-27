@@ -106,6 +106,67 @@ class OpenApiConformanceTest extends AbstractMySqlIntegrationTest {
         assertStatuses(paths, "/api/v1/account/profile", "patch", "200", "400", "401");
         assertStatuses(paths, "/api/v1/account/profile/password", "put", "200", "400", "401");
 
+        // Phase 2 public catalogue and media contract.
+        assertStatuses(paths, "/api/v1/categories", "get", "200");
+        assertStatuses(paths, "/api/v1/categories/{slug}", "get", "200", "404");
+        assertStatuses(paths, "/api/v1/catalog/filters", "get", "200");
+        assertStatuses(paths, "/api/v1/products", "get", "200", "400", "404");
+        assertStatuses(paths, "/api/v1/products/{slug}", "get", "200", "404");
+        assertStatuses(paths, "/api/v1/media/{folder}/{productId}/{filename}", "get", "200", "404");
+
+        // Phase 2 admin catalogue contract.
+        assertStatuses(paths, "/api/v1/admin/categories", "get", "200", "401", "403");
+        assertStatuses(paths, "/api/v1/admin/categories", "post", "201", "400", "401", "403", "404", "409");
+        assertStatuses(paths, "/api/v1/admin/categories/{id}", "put", "200", "400", "401", "403", "404", "409");
+        assertStatuses(paths, "/api/v1/admin/categories/{id}", "delete", "204", "401", "403", "404", "409");
+        assertStatuses(paths, "/api/v1/admin/colors", "get", "200", "401", "403");
+        assertStatuses(paths, "/api/v1/admin/colors", "post", "201", "400", "401", "403", "409");
+        assertStatuses(paths, "/api/v1/admin/colors/{id}", "put", "200", "400", "401", "403", "404", "409");
+        assertStatuses(paths, "/api/v1/admin/colors/{id}", "delete", "204", "401", "403", "404", "409");
+        assertStatuses(paths, "/api/v1/admin/sizes", "get", "200", "401", "403");
+        assertStatuses(paths, "/api/v1/admin/sizes", "post", "201", "400", "401", "403", "409");
+        assertStatuses(paths, "/api/v1/admin/sizes/{id}", "put", "200", "400", "401", "403", "404", "409");
+        assertStatuses(paths, "/api/v1/admin/sizes/{id}", "delete", "204", "401", "403", "404", "409");
+        assertStatuses(paths, "/api/v1/admin/products", "get", "200", "400", "401", "403");
+        assertStatuses(paths, "/api/v1/admin/products", "post", "201", "400", "401", "403", "404", "409");
+        assertStatuses(paths, "/api/v1/admin/products/{id}", "get", "200", "401", "403", "404");
+        assertStatuses(paths, "/api/v1/admin/products/{id}", "put", "200", "400", "401", "403", "404", "409");
+        assertStatuses(paths, "/api/v1/admin/products/{id}", "delete", "204", "401", "403", "404", "409");
+        assertStatuses(paths, "/api/v1/admin/products/{id}/colors", "post", "201", "400", "401", "403", "404", "409");
+        assertStatuses(paths, "/api/v1/admin/products/{id}/colors/{productColorId}", "put",
+                "200", "400", "401", "403", "404");
+        assertStatuses(paths, "/api/v1/admin/products/{id}/colors/{productColorId}", "delete",
+                "204", "401", "403", "404", "409");
+        assertStatuses(paths, "/api/v1/admin/products/{id}/variants", "post", "201", "400", "401", "403", "404", "409");
+        assertStatuses(paths, "/api/v1/admin/products/{id}/variants/{variantId}", "put",
+                "200", "400", "401", "403", "404", "409");
+        assertStatuses(paths, "/api/v1/admin/products/{id}/variants/{variantId}", "delete",
+                "204", "401", "403", "404");
+        assertStatuses(paths, "/api/v1/admin/products/{id}/images", "post",
+                "201", "400", "401", "403", "404", "413", "415");
+        assertStatuses(paths, "/api/v1/admin/products/{id}/images/{imageId}", "put",
+                "200", "400", "401", "403", "404", "409");
+        assertStatuses(paths, "/api/v1/admin/products/{id}/images/{imageId}", "delete",
+                "204", "401", "403", "404");
+
+        // Phase 2 admin inventory contract.
+        assertStatuses(paths, "/api/v1/admin/inventory", "get", "200", "400", "401", "403");
+        assertStatuses(paths, "/api/v1/admin/inventory/adjustments", "post",
+                "200", "400", "401", "403", "404", "409");
+        assertStatuses(paths, "/api/v1/admin/inventory/{variantId}/movements", "get",
+                "200", "400", "401", "403", "404");
+
+        // Every admin route must carry the bearer security requirement.
+        for (String adminPath : new String[] {
+            "/api/v1/admin/categories", "/api/v1/admin/products", "/api/v1/admin/inventory"
+        }) {
+            paths.get(adminPath).properties().forEach(method -> assertThat(method.getValue().get("security"))
+                    .as("ADMIN route " + adminPath + " must require bearerAuth")
+                    .isNotNull());
+        }
+        assertThat(paths.get("/api/v1/products").get("get").has("security")).isFalse();
+        assertThat(paths.get("/api/v1/media/{folder}/{productId}/{filename}").get("get").has("security")).isFalse();
+
         assertThat(paths.get("/api/v1/auth/refresh").get("post").get("security").toString())
                 .contains("refreshCookie");
         assertThat(paths.get("/api/v1/account/profile").get("get").get("security").toString())

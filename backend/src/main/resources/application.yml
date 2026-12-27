@@ -15,6 +15,12 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+  servlet:
+    multipart:
+      # Our own sanitizer enforces the 5 MB limit with 413 FILE_TOO_LARGE; this
+      # wider container cap only guards against unbounded uploads.
+      max-file-size: 10MB
+      max-request-size: 12MB
   flyway:
     enabled: true
     locations: classpath:db/migration
@@ -56,6 +62,12 @@ app:
     # Comma-separated IPs/CIDRs of reverse proxies trusted to supply X-Forwarded-For.
     # Empty (default) uses request.getRemoteAddr() only.
     trusted-proxies: ${TRUSTED_PROXIES:}
+  storage:
+    # Phase 2 implements the local-disk adapter only; the S3-compatible adapter
+    # is deferred (see docs/phase-notes/phase-2.md).
+    provider: ${STORAGE_PROVIDER:local}
+    local-dir: ${STORAGE_LOCAL_PATH:./uploads}
+    cdn-base-url: ${CDN_BASE_URL:}
   auth:
     issuer: ${JWT_ISSUER:couzy-drezz-api}
     audience: ${JWT_AUDIENCE:couzy-drezz-web}

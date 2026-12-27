@@ -31,20 +31,36 @@ export function AdminShell() {
             >
               Couzy Drezz Admin
             </Link>
-            <nav aria-label="Admin" className="flex items-center gap-2">
-              <NavLink
-                to="/admin"
-                end
-                className={({ isActive }) =>
-                  `inline-flex min-h-touch items-center rounded-pill px-4 text-sm font-medium transition-colors ${
-                    isActive
-                      ? 'bg-white text-ink'
-                      : 'text-white/85 hover:bg-white/10 hover:text-white'
-                  }`
-                }
-              >
-                Dashboard
-              </NavLink>
+            <nav
+              aria-label="Admin"
+              className="flex flex-wrap items-center gap-1"
+            >
+              {[
+                { to: '/admin', label: 'Dashboard', end: true },
+                { to: '/admin/products', label: 'Products', end: false },
+                { to: '/admin/categories', label: 'Categories', end: false },
+                {
+                  to: '/admin/attributes',
+                  label: 'Colours & sizes',
+                  end: false,
+                },
+                { to: '/admin/inventory', label: 'Inventory', end: false },
+              ].map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) =>
+                    `inline-flex min-h-touch items-center rounded-pill px-3 text-sm font-medium transition-colors ${
+                      isActive
+                        ? 'bg-white text-ink'
+                        : 'text-white/85 hover:bg-white/10 hover:text-white'
+                    }`
+                  }
+                >
+                  {item.label}
+                </NavLink>
+              ))}
             </nav>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-sm">

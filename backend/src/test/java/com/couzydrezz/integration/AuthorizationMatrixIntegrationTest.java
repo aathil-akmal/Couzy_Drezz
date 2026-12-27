@@ -41,11 +41,16 @@ class AuthorizationMatrixIntegrationTest extends AbstractMySqlIntegrationTest {
 
     private record MatrixCase(
             String method,
+            String pattern,
             String path,
             Expected guest,
             Expected customer,
             Expected admin,
-            boolean jsonBody) {}
+            boolean jsonBody) {
+        MatrixCase(String method, String path, Expected guest, Expected customer, Expected admin, boolean jsonBody) {
+            this(method, path, path, guest, customer, admin, jsonBody);
+        }
+    }
 
     @Autowired
     private RequestMappingHandlerMapping handlerMapping;
@@ -82,12 +87,87 @@ class AuthorizationMatrixIntegrationTest extends AbstractMySqlIntegrationTest {
         addMapped(new MatrixCase("GET", "/api/v1/admin/probe", unauthorized, forbidden, ok, false));
         addMapped(new MatrixCase("GET", "/api/v1/account/probe/admin-only", unauthorized, forbidden, ok, false));
 
-        // Section 8.6 path-pattern rows not yet backed by Phase 1 controllers. Permitted
+        // Phase 2 public catalog and media routes.
+        Expected productNotFound = new Expected(404, "PRODUCT_NOT_FOUND");
+        addMapped(new MatrixCase("GET", "/api/v1/categories", ok, ok, ok, false));
+        addMapped(new MatrixCase(
+                "GET", "/api/v1/categories/{slug}", "/api/v1/categories/men", ok, ok, ok, false));
+        addMapped(new MatrixCase("GET", "/api/v1/catalog/filters", ok, ok, ok, false));
+        addMapped(new MatrixCase("GET", "/api/v1/products", ok, ok, ok, false));
+        addMapped(new MatrixCase(
+                "GET", "/api/v1/products/{slug}", "/api/v1/products/sample-slug",
+                productNotFound, productNotFound, productNotFound, false));
+        addMapped(new MatrixCase(
+                "GET", "/api/v1/media/{folder}/{productId}/{filename}", "/api/v1/media/products/1/missing.jpg",
+                notFound, notFound, notFound, false));
+
+        // Phase 2 admin categories, colors, sizes (Section 7.10).
+        addMapped(new MatrixCase("GET", "/api/v1/admin/categories", unauthorized, forbidden, ok, false));
+        addMapped(new MatrixCase("POST", "/api/v1/admin/categories", unauthorized, forbidden, badRequest, true));
+        addMapped(new MatrixCase("PUT", "/api/v1/admin/categories/{id}", "/api/v1/admin/categories/1",
+                unauthorized, forbidden, badRequest, true));
+        addMapped(new MatrixCase("DELETE", "/api/v1/admin/categories/{id}", "/api/v1/admin/categories/999",
+                unauthorized, forbidden, notFound, false));
+        addMapped(new MatrixCase("GET", "/api/v1/admin/colors", unauthorized, forbidden, ok, false));
+        addMapped(new MatrixCase("POST", "/api/v1/admin/colors", unauthorized, forbidden, badRequest, true));
+        addMapped(new MatrixCase("PUT", "/api/v1/admin/colors/{id}", "/api/v1/admin/colors/999",
+                unauthorized, forbidden, badRequest, true));
+        addMapped(new MatrixCase("DELETE", "/api/v1/admin/colors/{id}", "/api/v1/admin/colors/999",
+                unauthorized, forbidden, notFound, false));
+        addMapped(new MatrixCase("GET", "/api/v1/admin/sizes", unauthorized, forbidden, ok, false));
+        addMapped(new MatrixCase("POST", "/api/v1/admin/sizes", unauthorized, forbidden, badRequest, true));
+        addMapped(new MatrixCase("PUT", "/api/v1/admin/sizes/{id}", "/api/v1/admin/sizes/999",
+                unauthorized, forbidden, badRequest, true));
+        addMapped(new MatrixCase("DELETE", "/api/v1/admin/sizes/{id}", "/api/v1/admin/sizes/999",
+                unauthorized, forbidden, notFound, false));
+
+        // Phase 2 admin products, colours, variants and images (Section 7.11).
+        addMapped(new MatrixCase("GET", "/api/v1/admin/products", unauthorized, forbidden, ok, false));
+        addMapped(new MatrixCase("POST", "/api/v1/admin/products", unauthorized, forbidden, badRequest, true));
+        addMapped(new MatrixCase("GET", "/api/v1/admin/products/{id}", "/api/v1/admin/products/999999",
+                unauthorized, forbidden, notFound, false));
+        addMapped(new MatrixCase("PUT", "/api/v1/admin/products/{id}", "/api/v1/admin/products/999999",
+                unauthorized, forbidden, badRequest, true));
+        addMapped(new MatrixCase("DELETE", "/api/v1/admin/products/{id}", "/api/v1/admin/products/999999",
+                unauthorized, forbidden, notFound, false));
+        addMapped(new MatrixCase("POST", "/api/v1/admin/products/{id}/colors", "/api/v1/admin/products/999999/colors",
+                unauthorized, forbidden, badRequest, true));
+        addMapped(new MatrixCase(
+                "PUT", "/api/v1/admin/products/{id}/colors/{productColorId}",
+                "/api/v1/admin/products/999999/colors/999999", unauthorized, forbidden, badRequest, true));
+        addMapped(new MatrixCase(
+                "DELETE", "/api/v1/admin/products/{id}/colors/{productColorId}",
+                "/api/v1/admin/products/999999/colors/999999", unauthorized, forbidden, notFound, false));
+        addMapped(new MatrixCase(
+                "POST", "/api/v1/admin/products/{id}/variants", "/api/v1/admin/products/999999/variants",
+                unauthorized, forbidden, badRequest, true));
+        addMapped(new MatrixCase(
+                "PUT", "/api/v1/admin/products/{id}/variants/{variantId}",
+                "/api/v1/admin/products/999999/variants/999999", unauthorized, forbidden, badRequest, true));
+        addMapped(new MatrixCase(
+                "DELETE", "/api/v1/admin/products/{id}/variants/{variantId}",
+                "/api/v1/admin/products/999999/variants/999999", unauthorized, forbidden, notFound, false));
+        Expected unsupportedMedia = new Expected(415, "UNSUPPORTED_MEDIA_TYPE");
+        addMapped(new MatrixCase(
+                "POST", "/api/v1/admin/products/{id}/images", "/api/v1/admin/products/999999/images",
+                unauthorized, forbidden, unsupportedMedia, true));
+        addMapped(new MatrixCase(
+                "PUT", "/api/v1/admin/products/{id}/images/{imageId}",
+                "/api/v1/admin/products/999999/images/999999", unauthorized, forbidden, badRequest, true));
+        addMapped(new MatrixCase(
+                "DELETE", "/api/v1/admin/products/{id}/images/{imageId}",
+                "/api/v1/admin/products/999999/images/999999", unauthorized, forbidden, notFound, false));
+
+        // Phase 2 admin inventory (Section 7.12).
+        addMapped(new MatrixCase("GET", "/api/v1/admin/inventory", unauthorized, forbidden, ok, false));
+        addMapped(new MatrixCase("POST", "/api/v1/admin/inventory/adjustments",
+                unauthorized, forbidden, badRequest, true));
+        addMapped(new MatrixCase("GET", "/api/v1/admin/inventory/{variantId}/movements",
+                "/api/v1/admin/inventory/999999/movements", unauthorized, forbidden, notFound, false));
+
+        // Section 8.6 path-pattern rows not yet backed by controllers. Permitted
         // public paths and authenticated paths fall through to 404 RESOURCE_NOT_FOUND;
         // protected prefixes produce exact 401/403 before any routing.
-        addProbe(new MatrixCase("GET", "/api/v1/products/sample-slug", notFound, notFound, notFound, false));
-        addProbe(new MatrixCase("GET", "/api/v1/categories/sample-slug", notFound, notFound, notFound, false));
-        addProbe(new MatrixCase("GET", "/api/v1/catalog/filters", notFound, notFound, notFound, false));
         addProbe(new MatrixCase("GET", "/api/v1/webhooks/payments/payhere", notFound, notFound, notFound, false));
         addProbe(new MatrixCase("GET", "/api/v1/cart/items", unauthorized, notFound, notFound, false));
         addProbe(new MatrixCase("GET", "/api/v1/checkout/start", unauthorized, notFound, notFound, false));
@@ -106,7 +186,7 @@ class AuthorizationMatrixIntegrationTest extends AbstractMySqlIntegrationTest {
     }
 
     private static String key(MatrixCase matrixCase) {
-        return matrixCase.method() + " " + matrixCase.path();
+        return matrixCase.method() + " " + matrixCase.pattern();
     }
 
     @Test

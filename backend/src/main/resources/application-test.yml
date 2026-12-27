@@ -12,6 +12,10 @@ springdoc:
     enabled: false
 
 app:
+  storage:
+    provider: local
+    local-dir: ${STORAGE_LOCAL_PATH:target/test-uploads}
+    cdn-base-url: ""
   auth:
     # Test-only value; never used outside the test profile.
     signing-key: ${JWT_SIGNING_KEY:test-profile-only-signing-key-not-for-any-real-environment}

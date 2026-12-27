@@ -4,7 +4,6 @@ import {
   type RouteObject,
 } from 'react-router-dom';
 import { AccountShell } from '../components/layout/AccountShell';
-import { LandingAuthNav } from '../components/layout/LandingAuthNav';
 import { ChangePasswordPage } from '../features/auth/pages/ChangePasswordPage';
 import { ForgotPasswordPage } from '../features/auth/pages/ForgotPasswordPage';
 import { LoginPage } from '../features/auth/pages/LoginPage';
@@ -13,12 +12,22 @@ import { RegisterPage } from '../features/auth/pages/RegisterPage';
 import { ResetPasswordPage } from '../features/auth/pages/ResetPasswordPage';
 import { ROLE_ADMIN } from '../features/auth/model/types';
 import { LandingPage } from '../features/catalog/pages/LandingPage';
+import {
+  CategoryPage,
+  ShopPage,
+} from '../features/catalog/pages/CatalogListingPage';
 import { NotFoundPage } from '../features/catalog/pages/NotFoundPage';
+import { ProductDetailPage } from '../features/catalog/pages/ProductDetailPage';
 import { RequireAuth } from '../routes/RequireAuth';
 import { RequireRole } from '../routes/RequireRole';
 import { RootLayout } from '../routes/RootLayout';
 import {
+  AdminAttributesRoute,
+  AdminCategoriesRoute,
   AdminDashboardRoute,
+  AdminInventoryRoute,
+  AdminProductEditorRoute,
+  AdminProductsRoute,
   AdminShellRoute,
 } from '../routes/AdminRouteElements';
 
@@ -28,8 +37,11 @@ export const routes: RouteObject[] = [
     children: [
       {
         path: '/',
-        element: <LandingPage headerAction={<LandingAuthNav />} />,
+        element: <LandingPage />,
       },
+      { path: '/shop', element: <ShopPage /> },
+      { path: '/category/:slug', element: <CategoryPage /> },
+      { path: '/product/:slug', element: <ProductDetailPage /> },
       { path: '/login', element: <LoginPage /> },
       { path: '/register', element: <RegisterPage /> },
       { path: '/forgot-password', element: <ForgotPasswordPage /> },
@@ -56,7 +68,18 @@ export const routes: RouteObject[] = [
         children: [
           {
             element: <AdminShellRoute />,
-            children: [{ index: true, element: <AdminDashboardRoute /> }],
+            children: [
+              { index: true, element: <AdminDashboardRoute /> },
+              { path: 'products', element: <AdminProductsRoute /> },
+              { path: 'products/new', element: <AdminProductEditorRoute /> },
+              {
+                path: 'products/:id/edit',
+                element: <AdminProductEditorRoute />,
+              },
+              { path: 'categories', element: <AdminCategoriesRoute /> },
+              { path: 'attributes', element: <AdminAttributesRoute /> },
+              { path: 'inventory', element: <AdminInventoryRoute /> },
+            ],
           },
         ],
       },

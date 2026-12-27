@@ -51,6 +51,7 @@ public abstract class AbstractMySqlIntegrationTest {
         registry.add("spring.flyway.url", MYSQL::getJdbcUrl);
         registry.add("spring.flyway.user", MYSQL::getUsername);
         registry.add("spring.flyway.password", MYSQL::getPassword);
+        registry.add("spring.jpa.properties.hibernate.generate_statistics", () -> "true");
     }
 
     @Autowired
