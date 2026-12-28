@@ -1204,6 +1204,19 @@ cart[-1]['response'][0]['body'] = ''
 
 checkout = []
 checkout.append(p3_item(
+    'Get public payment configuration', 'GET', 'payments/config',
+    public=True,
+    description='Public capability flag used by the storefront to hide /fake-gateway unless the active adapter is the local fake. No secrets are exposed.',
+    tests=js(
+        "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+        "const body = pm.response.json();",
+        "pm.test('reports the fake gateway capability flag', function () {",
+        "  pm.expect(body.fakeGatewayEnabled).to.be.a('boolean');",
+        "});",
+    ),
+    examples=[('200 OK', 200, {'fakeGatewayEnabled': True}, 'application/json')],
+))
+checkout.append(p3_item(
     'Add item for COD checkout', 'POST', 'cart/items',
     body={'variantId': '{{variantId}}', 'quantity': 2},
     tests=js(

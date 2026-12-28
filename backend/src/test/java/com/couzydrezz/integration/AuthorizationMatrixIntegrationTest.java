@@ -69,6 +69,7 @@ class AuthorizationMatrixIntegrationTest extends AbstractMySqlIntegrationTest {
         Expected notFound = new Expected(404, "RESOURCE_NOT_FOUND");
 
         addMapped(new MatrixCase("GET", "/api/v1/health", ok, ok, ok, false));
+        addMapped(new MatrixCase("GET", "/api/v1/payments/config", ok, ok, ok, false));
         // Public auth endpoints reached with an empty JSON body fail validation before any auth work.
         addMapped(new MatrixCase("POST", "/api/v1/auth/register", badRequest, badRequest, badRequest, true));
         addMapped(new MatrixCase("POST", "/api/v1/auth/login", badRequest, badRequest, badRequest, true));

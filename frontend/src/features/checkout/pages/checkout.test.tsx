@@ -212,6 +212,37 @@ describe('CheckoutPage', () => {
     expect(simulatedBody).toEqual({ outcome: 'SUCCESS' });
   });
 
+  it('renders the not-found page for /fake-gateway when the provider is not fake', async () => {
+    let simulateCalls = 0;
+    server.use(
+      http.post('*/api/v1/auth/refresh', () =>
+        HttpResponse.json(CUSTOMER_SESSION),
+      ),
+      http.get('*/api/v1/payments/config', () =>
+        HttpResponse.json({ fakeGatewayEnabled: false }),
+      ),
+      http.post(
+        '*/api/v1/fake-gateway/checkout/:paymentReference/simulate',
+        () => {
+          simulateCalls += 1;
+          return HttpResponse.json({ orderNumber: ONLINE_ORDER_NUMBER });
+        },
+      ),
+    );
+    renderApp({
+      initialEntry: `/fake-gateway?order=${ONLINE_ORDER_NUMBER}&payment=${ONLINE_PAYMENT_REFERENCE}`,
+    });
+
+    expect(await screen.findByText('404')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Fake payment gateway' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Simulate successful payment' }),
+    ).not.toBeInTheDocument();
+    expect(simulateCalls).toBe(0);
+  });
+
   it('shows a failed gateway payment with a retry link to the order', async () => {
     const user = userEvent.setup();
     mockCheckoutBasics();

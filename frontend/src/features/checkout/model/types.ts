@@ -36,6 +36,10 @@ export interface PlaceOrderInput {
   paymentMethod: PaymentMethod;
 }
 
+export interface PaymentConfigResponse {
+  fakeGatewayEnabled: boolean;
+}
+
 export type FakeGatewayOutcome = 'SUCCESS' | 'FAILED' | 'CANCELLED';
 
 export interface FakeGatewaySimulationResponse {

@@ -8,6 +8,7 @@ import static com.couzydrezz.support.TestSupport.registerCustomer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.couzydrezz.order.service.OrderExpiryJob;
@@ -31,6 +32,13 @@ class OrderPaymentFlowIntegrationTest extends AbstractPhase3IntegrationTest {
 
     @Autowired
     private OrderExpiryJob orderExpiryJob;
+
+    @Test
+    void public_payment_config_reports_the_fake_gateway_enabled_in_the_test_profile() throws Exception {
+        mockMvc.perform(get("/api/v1/payments/config"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fakeGatewayEnabled").value(true));
+    }
 
     private static String key(String prefix) {
         return prefix + "-" + UUID.randomUUID();

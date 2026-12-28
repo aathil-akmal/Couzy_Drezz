@@ -67,6 +67,10 @@
     {
       "name": "Payment webhooks",
       "description": "Signature-verified, idempotent gateway notifications"
+    },
+    {
+      "name": "Payments",
+      "description": "Public payment capability configuration"
     }
   ],
   "paths": {
@@ -4791,6 +4795,28 @@
         }
       }
     },
+    "/api/v1/payments/config": {
+      "get": {
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Report whether the fake payment gateway simulator is active",
+        "description": "Public capability flag used by the storefront to hide /fake-gateway unless the active adapter is the local fake. No secrets are exposed.",
+        "operationId": "getPaymentConfig",
+        "responses": {
+          "200": {
+            "description": "Payment capability flags",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentConfigResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/products": {
       "get": {
         "tags": [
@@ -8535,6 +8561,17 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "PaymentConfigResponse": {
+        "type": "object",
+        "properties": {
+          "fakeGatewayEnabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "fakeGatewayEnabled"
         ]
       }
     },

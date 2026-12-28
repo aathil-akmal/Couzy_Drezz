@@ -4,10 +4,21 @@ import type {
   CheckoutPreviewResponse,
   FakeGatewayOutcome,
   FakeGatewaySimulationResponse,
+  PaymentConfigResponse,
   PlaceOrderInput,
 } from '../model/types';
 
 /** Feature-owned checkout, order placement and fake-gateway calls (7.6, 7.8, 9.10). */
+
+export async function fetchPaymentConfig(
+  signal?: AbortSignal,
+): Promise<PaymentConfigResponse> {
+  const { data } = await httpClient.get<PaymentConfigResponse>(
+    '/payments/config',
+    { signal },
+  );
+  return data;
+}
 
 export async function previewCheckout(
   input: { shippingAddressId: number; billingAddressId: number | null },

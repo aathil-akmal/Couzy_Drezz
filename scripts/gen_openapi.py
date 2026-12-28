@@ -31,6 +31,7 @@ for tag in [
     {'name': 'Checkout', 'description': 'Server-priced checkout preview'},
     {'name': 'Orders', 'description': 'Place orders, view history and detail, retry payment and cancel'},
     {'name': 'Admin orders', 'description': 'Read-only admin order queue and detail'},
+    {'name': 'Payments', 'description': 'Public payment capability configuration'},
     {'name': 'Fake gateway', 'description': 'Local/test payment simulator (active only for the fake adapter)'},
     {'name': 'Payment webhooks', 'description': 'Signature-verified, idempotent gateway notifications'},
 ]:
@@ -1158,6 +1159,10 @@ schemas['AdminOrderDetailResponse'] = obj([
     'taxTotal', 'discountTotal', 'grandTotal', 'placedAt', 'customer', 'shippingAddress',
     'items', 'payments', 'statusHistory', 'stockMovements'])
 
+schemas['PaymentConfigResponse'] = obj([
+    ('fakeGatewayEnabled', prop('boolean')),
+], ['fakeGatewayEnabled'])
+
 schemas['FakeGatewaySimulationRequest'] = obj([
     ('outcome', string_prop(enum=['SUCCESS', 'FAILED', 'CANCELLED'])),
 ], ['outcome'])
@@ -1281,6 +1286,14 @@ paths['/api/v1/admin/orders/{orderNumber}'] = OrderedDict([
     ('get', p3_op('Admin orders', 'Full order detail with customer, items, addresses, payments, history and stock movements', 'adminGetOrder',
         ['200', '401', '403', '404'], 'AdminOrderDetailResponse', 'Admin order detail',
         parameters=[path_param('orderNumber', 'Readable order number', string_prop())])),
+])
+
+# Public payment capability configuration
+paths['/api/v1/payments/config'] = OrderedDict([
+    ('get', p3_op('Payments', 'Report whether the fake payment gateway simulator is active', 'getPaymentConfig',
+        ['200'], 'PaymentConfigResponse', 'Payment capability flags',
+        description='Public capability flag used by the storefront to hide /fake-gateway unless the active adapter is the local fake. No secrets are exposed.',
+        public=True)),
 ])
 
 # Local fake gateway simulator

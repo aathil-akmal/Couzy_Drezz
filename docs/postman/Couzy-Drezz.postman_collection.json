@@ -2261,6 +2261,74 @@
       "description": "Server-priced preview, idempotent COD and ONLINE placement, history, detail, cancellation, fake-gateway success notification and payment retry (Sections 6.3-6.6, 7.6, 9.10). Saves codOrderNumber, onlineOrderNumber, paymentReference, previewGrandTotal and onlineRedirectUrl. Idempotency keys are generated per attempt at runtime and never stored in the collection.",
       "item": [
         {
+          "name": "Get public payment configuration",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('reports the fake gateway capability flag', function () {",
+                  "  pm.expect(body.fakeGatewayEnabled).to.be.a('boolean');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "description": "Public capability flag used by the storefront to hide /fake-gateway unless the active adapter is the local fake. No secrets are exposed.",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/payments/config",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "payments",
+                "config"
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "description": "Public capability flag used by the storefront to hide /fake-gateway unless the active adapter is the local fake. No secrets are exposed.",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/payments/config",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "payments",
+                    "config"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"fakeGatewayEnabled\": true\n}"
+            }
+          ]
+        },
+        {
           "name": "Add item for COD checkout",
           "event": [
             {

@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** Local-only fake gateway simulation endpoint backing the SPA fake-gateway page. */
 @RestController
+@Conditional(FakeGatewayEnabledCondition.class)
 @RequestMapping("/api/v1/fake-gateway")
 @SecurityRequirement(name = "bearerAuth")
 @Tag(name = "Fake gateway", description = "Local/test payment simulator (active only for the fake adapter)")

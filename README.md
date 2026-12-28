@@ -69,8 +69,12 @@ confirmation, timeline, cancellation and payment retry; the result page polls `/
 The separate admin workspace at `/admin` (ADMIN accounts only) provides Products, Categories,
 Colours & sizes, Inventory and a read-only Orders queue/detail (`/admin/orders`). Uploaded product
 images are written under `STORAGE_LOCAL_PATH` (default `./uploads/`, git-ignored) by the local-disk
-adapter. Online payments use the fake adapter (`PAYMENT_PROVIDER=fake`; a local `.env` with
-`PAYMENT_PROVIDER=payhere` and blank merchant credentials falls back to fake with a warning).
+adapter. Online payments use the fake adapter only in Phase 3 (`PAYMENT_PROVIDER=fake`; a local `dev`/`test`
+`.env` with `PAYMENT_PROVIDER=payhere` and blank merchant credentials falls back to fake with a
+warning). The `/fake-gateway` page and simulate endpoint exist only while the effective adapter is
+fake (`GET /api/v1/payments/config` exposes the non-secret `fakeGatewayEnabled` flag). Under the
+`prod` profile startup fails for `PAYMENT_PROVIDER=fake`, missing PayHere credentials or the
+default fake merchant secret; the real PayHere adapter remains a Phase 4 carry-over.
 
 Stop the apps with `Ctrl+C`; MySQL keeps its named volume (`couzy_drezz_mysql_data`) between runs.
 Stop it with `docker compose down`, or reset the database with `docker compose down -v`. A clean
@@ -183,6 +187,8 @@ equivalents, carry-overs and the manual Windows Command Prompt + browser demonst
   `APP_CURRENCY=LKR`, `PAYMENT_NOTIFY_URL`, `PAYMENT_RETURN_URL`, `PAYMENT_CANCEL_URL`,
   `EXPIRY_JOB_INTERVAL_MS=60000` and `EXPIRY_JOB_INITIAL_DELAY_MS=60000`. All are documented in
   `.env.example` and `backend/.env.example`; no real PayHere credentials are used in Phase 3.
+  Under `prod`, startup fails for `PAYMENT_PROVIDER=fake`, missing PayHere credentials, or the
+  default fake merchant secret; the fake adapter is restricted to `dev`/`test`.
 - Flyway migrations: `V1__baseline.sql`, `V2`/`V3` identity and outbox (Phase 1),
   `V4__catalog_and_inventory.sql` (Phase 2 tables, constraints, indexes, FULLTEXT),
   `V5__catalog_reference_data.sql` (reference-only colours, sizes and departments) and

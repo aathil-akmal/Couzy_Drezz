@@ -1,11 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../../../lib/queryKeys';
 import {
+  fetchPaymentConfig,
   placeOrder,
   previewCheckout,
   simulateFakeGateway,
 } from '../api/checkout';
 import type { FakeGatewayOutcome, PlaceOrderInput } from '../model/types';
+
+export function usePaymentConfig() {
+  return useQuery({
+    queryKey: queryKeys.paymentConfig,
+    queryFn: ({ signal }) => fetchPaymentConfig(signal),
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+}
 
 export function useCheckoutPreview(
   shippingAddressId: number | null,

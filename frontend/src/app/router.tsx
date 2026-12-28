@@ -22,7 +22,7 @@ import { NotFoundPage } from '../features/catalog/pages/NotFoundPage';
 import { ProductDetailPage } from '../features/catalog/pages/ProductDetailPage';
 import { CheckoutPage } from '../features/checkout/pages/CheckoutPage';
 import { CheckoutResultPage } from '../features/checkout/pages/CheckoutResultPage';
-import { FakeGatewayPage } from '../features/checkout/pages/FakeGatewayPage';
+import { FakeGatewayRoute } from '../features/checkout/pages/FakeGatewayPage';
 import { OrderDetailPage } from '../features/orders/pages/OrderDetailPage';
 import { OrdersPage } from '../features/orders/pages/OrdersPage';
 import { RequireAuth } from '../routes/RequireAuth';
@@ -61,7 +61,7 @@ export const routes: RouteObject[] = [
           { path: '/cart', element: <CartPage /> },
           { path: '/checkout', element: <CheckoutPage /> },
           { path: '/checkout/result', element: <CheckoutResultPage /> },
-          { path: '/fake-gateway', element: <FakeGatewayPage /> },
+          { path: '/fake-gateway', element: <FakeGatewayRoute /> },
           {
             element: <AccountShell />,
             children: [

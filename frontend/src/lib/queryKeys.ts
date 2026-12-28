@@ -1,5 +1,6 @@
 export const queryKeys = {
   health: ['health'] as const,
+  paymentConfig: ['payments', 'config'] as const,
   accountProfile: ['account', 'profile'] as const,
   categories: ['catalog', 'categories'] as const,
   category: (slug: string) => ['catalog', 'categories', slug] as const,

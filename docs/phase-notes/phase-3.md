@@ -78,6 +78,21 @@ The prompt-vs-plan conflicts were reported in chat before implementation. The re
     `409 IDEMPOTENCY_KEY_REUSED`, while different users can use the same header value
     independently.
 
+16. **Fake gateway is impossible in production (hardening).** `PaymentGatewayConfig` is
+    profile-aware. Under `prod`, startup fails with a clear message when `PAYMENT_PROVIDER=fake`,
+    when `PAYMENT_PROVIDER=payhere` has blank `PAYHERE_MERCHANT_ID`/`PAYHERE_MERCHANT_SECRET`, or
+    when `PAYMENT_FAKE_MERCHANT_SECRET` is still the default
+    `fake-local-merchant-secret`; with real credentials it still fails because the real PayHere
+    adapter is Phase 4. The fake adapter and its blank-credential fallback are allowed only under
+    the `dev` and `test` profiles. The simulator controller is registered only when the effective
+    provider is fake, so a non-fake provider gets a mapped-route `404 RESOURCE_NOT_FOUND`. The SPA
+    reads the public `GET /api/v1/payments/config` flag (`fakeGatewayEnabled`) and renders the
+    storefront 404 for `/fake-gateway` when it is false. Tests:
+    `PaymentGatewayConfigTest` (startup failures and dev/test fallback),
+    `FakeGatewayDisabledIntegrationTest` (non-fake provider: no `/api/v1/fake-gateway/**` mapping
+    and `404`), `OrderPaymentFlowIntegrationTest` (public flag true in the fake test profile) and
+    `checkout.test.tsx` (`/fake-gateway` renders 404 and never calls simulate when disabled).
+
 Additional documented choices:
 
 - **Error codes added:** `INSUFFICIENT_STOCK` (409), `CART_EMPTY` (409),
@@ -136,7 +151,8 @@ Additional documented choices:
   the key, while changing the cart, address or method regenerates it. Order-detail payment retry
   keeps one per-attempt retry key per order.
 - **Frontend routes and screens.** `/cart`, `/checkout`, `/checkout/result`, `/fake-gateway` are
-  protected customer routes; `/account/addresses`, `/account/orders`, `/account/orders/:orderNumber`
+  protected customer routes; `/fake-gateway` first asks `GET /api/v1/payments/config` and renders
+  the storefront 404 when the active provider is not the fake adapter; `/account/addresses`, `/account/orders`, `/account/orders/:orderNumber`
   sit under the account shell; `/admin/orders` and `/admin/orders/:orderNumber` are lazy admin
   routes. The header bag button opens the cart drawer for signed-in customers and sends guests to
   login with `returnTo=/cart`; product-detail add-to-bag sends guests to login with
@@ -170,6 +186,7 @@ Additional documented choices:
   Modules reference each other by ID only. ArchUnit boundary tests pass; the authorization matrix
   is data-driven and fails when a controller route lacks a case.
 - **Security path rules.** `/api/v1/webhooks/payments/**` is public (signature-verified);
+  `GET /api/v1/payments/config` is public and exposes only `fakeGatewayEnabled`;
   `/api/v1/cart/**`, `/api/v1/checkout/**` and `/api/v1/fake-gateway/**` require an authenticated
   customer or admin; `/api/v1/account/**` (addresses and orders) requires `CUSTOMER`/`ADMIN`;
   `/api/v1/admin/orders/**` requires `ADMIN`. Ownership lookups return `404` rather than leaking
@@ -179,14 +196,15 @@ Additional documented choices:
   attempts, status history and the order's `inventory_movements` (via `OrderMovementView`).
   `AdminOrderService` parses `from`/`to` as `yyyy-MM-dd` or ISO instant, escapes `LIKE` patterns for
   `q`, validates sort/status/payment-method filters and returns `PageResponse`.
-- **OpenAPI and Postman.** `docs/openapi/couzy-drezz-openapi.json` is regenerated to **47 paths,
-  66 operations and 74 schemas**, including addresses, cart, checkout preview, customer orders,
-  payment retry/cancel, fake-gateway simulation, payment webhooks and admin orders.
+- **OpenAPI and Postman.** `docs/openapi/couzy-drezz-openapi.json` is regenerated to **48 paths,
+  67 operations and 75 schemas**, including addresses, cart, checkout preview, customer orders,
+  payment retry/cancel, the public payment capability flag, fake-gateway simulation, payment
+  webhooks and admin orders.
   `OpenApiConformanceTest` validates the committed document against the handler mappings and
-  response shapes. `docs/postman/Couzy-Drezz.postman_collection.json` has **94 requests** in
+  response shapes. `docs/postman/Couzy-Drezz.postman_collection.json` has **95 requests** in
   folders `Authentication` (7), `Account` (3), `Addresses` (9), `Cart` (6), `Checkout and Orders`
-  (15), `Admin Orders` (5), `Payment webhooks` (3), `Catalogue` (39), `Inventory` (6) and `Health`
-  (1), with **93 saved example responses** and 94 test scripts; the Postman check passes with no
+  (16), `Admin Orders` (5), `Payment webhooks` (3), `Catalogue` (39), `Inventory` (6) and `Health`
+  (1), with **94 saved example responses** and 95 test scripts; the Postman check passes with no
   secrets. The webhook folder reads `fakeMerchantId` and `fakeMerchantSecret` from the Postman
   environment and computes `md5sig` at runtime (local defaults: `1220000` /
   `fake-local-merchant-secret`). The generators are committed under `scripts/` and are rerunnable
@@ -471,9 +489,10 @@ Use `docker compose down -v` to reset the database volume for a clean run.
 
 - **Phase 4 real payments and refunds:**
   - Implement the real PayHere `PaymentGateway` adapter (merchant checkout form/redirect, notify URL
-    wiring, app id/secret handling, retrieval/reconciliation sweeps) and remove the fake fallback
-    for production profiles; `PAYMENT_PROVIDER` must reject unconfigured/unsupported values once
-    the real adapter exists.
+    wiring, app id/secret handling, retrieval/reconciliation sweeps). The `prod` profile already
+    rejects `PAYMENT_PROVIDER=fake`, missing PayHere credentials and the default fake merchant
+    secret at startup; it intentionally still refuses to start until this adapter exists. The
+    dev/test-only blank-credential fallback to the fake adapter remains a local convenience.
   - Add the `refunds` table and refund flow, including the Phase 0 notes (refund amount CHECK
     constraints and system-refund actor handling). Execute refunds for late-success-after-expiry
     (`payment_events.processing_result = 'LATE_SUCCESS_REFUND_REQUIRED'`) and for paid online

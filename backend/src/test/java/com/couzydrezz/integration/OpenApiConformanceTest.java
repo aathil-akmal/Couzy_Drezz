@@ -96,6 +96,7 @@ class OpenApiConformanceTest extends AbstractMySqlIntegrationTest {
         JsonNode paths = loadDocument().get("paths");
 
         assertStatuses(paths, "/api/v1/health", "get", "200");
+        assertStatuses(paths, "/api/v1/payments/config", "get", "200");
         assertStatuses(paths, "/api/v1/auth/register", "post", "201", "400", "409");
         assertStatuses(paths, "/api/v1/auth/login", "post", "200", "400", "401", "403", "429");
         assertStatuses(paths, "/api/v1/auth/refresh", "post", "200", "401", "403");
@@ -213,6 +214,7 @@ class OpenApiConformanceTest extends AbstractMySqlIntegrationTest {
                 .contains("bearerAuth");
         assertThat(paths.get("/api/v1/products").get("get").has("security")).isFalse();
         assertThat(paths.get("/api/v1/media/{folder}/{productId}/{filename}").get("get").has("security")).isFalse();
+        assertThat(paths.get("/api/v1/payments/config").get("get").has("security")).isFalse();
 
         assertThat(paths.get("/api/v1/auth/refresh").get("post").get("security").toString())
                 .contains("refreshCookie");

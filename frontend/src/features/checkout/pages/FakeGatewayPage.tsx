@@ -6,8 +6,9 @@ import { StoreFooter } from '../../../components/layout/StoreFooter';
 import { StoreHeader } from '../../../components/layout/StoreHeader';
 import { Alert } from '../../../components/ui/Alert';
 import { messageForProblem, problemFromError } from '../../../lib/errors';
+import { NotFoundPage } from '../../catalog/pages/NotFoundPage';
 import { useOrderQuery } from '../../orders/hooks/useOrders';
-import { useSimulateFakeGateway } from '../hooks/useCheckout';
+import { usePaymentConfig, useSimulateFakeGateway } from '../hooks/useCheckout';
 import type { FakeGatewayOutcome } from '../model/types';
 
 const outcomeLabels: Record<FakeGatewayOutcome, string> = {
@@ -15,6 +16,30 @@ const outcomeLabels: Record<FakeGatewayOutcome, string> = {
   FAILED: 'Simulate declined payment',
   CANCELLED: 'Simulate customer cancellation',
 };
+
+/**
+ * Route gate backed by the public payment capability flag. When the active
+ * provider is not the fake adapter the route renders the storefront 404 and
+ * never exposes the simulator page.
+ */
+export function FakeGatewayRoute() {
+  const config = usePaymentConfig();
+  if (config.isPending) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex min-h-dvh items-center justify-center bg-offwhite px-5 text-sm text-ink-muted"
+      >
+        Checking payment provider...
+      </div>
+    );
+  }
+  if (config.isError || !config.data?.fakeGatewayEnabled) {
+    return <NotFoundPage />;
+  }
+  return <FakeGatewayPage />;
+}
 
 /**
  * Local/test fake gateway page. It posts the selected outcome through the

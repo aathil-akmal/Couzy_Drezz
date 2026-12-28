@@ -25,6 +25,10 @@ export const TEST_HEALTH = {
   version: '0.1.0-SNAPSHOT',
 } as const;
 
+export const TEST_PAYMENT_CONFIG = {
+  fakeGatewayEnabled: true,
+} as const;
+
 export function problemResponse(
   overrides: Partial<ApiProblem> &
     Pick<ApiProblem, 'code' | 'status' | 'title'>,
@@ -89,6 +93,9 @@ function categoryDetail(slug: string) {
 
 export const handlers = [
   http.get('*/api/v1/health', () => HttpResponse.json(TEST_HEALTH)),
+  http.get('*/api/v1/payments/config', () =>
+    HttpResponse.json(TEST_PAYMENT_CONFIG),
+  ),
   http.post('*/api/v1/auth/refresh', () =>
     problemResponse({
       code: 'INVALID_TOKEN',
