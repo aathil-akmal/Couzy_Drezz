@@ -110,6 +110,44 @@ describe('CartPage and bag drawer', () => {
     expect(screen.queryByRole('dialog', { name: 'Your bag' })).toBeNull();
   });
 
+  it('portals the bag drawer to document.body and closes it with Escape or the overlay', async () => {
+    const user = userEvent.setup();
+    mockAuthenticatedCart(TEST_CART_ONE);
+    renderApp({ initialEntry: '/shop' });
+
+    const bagButton = await screen.findByRole('button', {
+      name: 'Shopping bag (1 item)',
+    });
+    await user.click(bagButton);
+
+    let dialog = await screen.findByRole('dialog', { name: 'Your bag' });
+    const drawerRoot = dialog.parentElement;
+    expect(drawerRoot).not.toBeNull();
+    expect(drawerRoot?.parentElement).toBe(document.body);
+    expect(screen.getByRole('banner')).not.toContainElement(
+      drawerRoot as HTMLElement,
+    );
+    expect(drawerRoot).toHaveClass('h-dvh');
+    expect(document.body.style.overflow).toBe('hidden');
+    expect(within(dialog).getByRole('button', { name: 'Close' })).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Your bag' })).toBeNull();
+    expect(document.body.style.overflow).toBe('');
+    expect(bagButton).toHaveFocus();
+
+    await user.click(bagButton);
+    dialog = await screen.findByRole('dialog', { name: 'Your bag' });
+    await user.click(
+      within(dialog.parentElement as HTMLElement).getByRole('button', {
+        name: 'Close bag',
+      }),
+    );
+    expect(screen.queryByRole('dialog', { name: 'Your bag' })).toBeNull();
+    expect(document.body.style.overflow).toBe('');
+    expect(bagButton).toHaveFocus();
+  });
+
   it('sends the guest bag button to login with a returnTo for the cart', async () => {
     const user = userEvent.setup();
     const { router } = renderApp({ initialEntry: '/shop' });

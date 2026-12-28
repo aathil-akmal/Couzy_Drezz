@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { Price } from '../../../components/common/Price';
 import { useCartQuery } from '../hooks/useCart';
@@ -6,10 +7,30 @@ import { useCartQuery } from '../hooks/useCart';
 interface CartDrawerProps {
   open: boolean;
   onClose: () => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
-export function CartDrawer({ open, onClose }: CartDrawerProps) {
+export function CartDrawer({ open, onClose, returnFocusRef }: CartDrawerProps) {
   const cart = useCartQuery(open);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const trigger =
+      returnFocusRef?.current ??
+      (document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    closeButtonRef.current?.focus();
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      trigger?.focus();
+    };
+  }, [open, returnFocusRef]);
 
   useEffect(() => {
     if (!open) {
@@ -36,21 +57,24 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
         item.availability === 'INSUFFICIENT_STOCK',
     ) ?? [];
 
-  return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+  return createPortal(
+    <div
+      data-testid="cart-drawer-root"
+      className="fixed inset-0 z-50 flex h-dvh max-h-dvh justify-end overflow-hidden"
+    >
       <button
         type="button"
         aria-label="Close bag"
         onClick={onClose}
-        className="absolute inset-0 bg-ink/35"
+        className="absolute inset-0 animate-[cart-drawer-fade-in_180ms_ease-out] bg-ink/35"
       />
       <aside
         role="dialog"
         aria-modal="true"
         aria-labelledby="cart-drawer-title"
-        className="relative flex h-full w-full max-w-md flex-col bg-offwhite shadow-xl"
+        className="relative flex h-full min-h-0 w-full max-w-md animate-[cart-drawer-slide-in_220ms_ease-out] flex-col bg-offwhite shadow-xl"
       >
-        <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-5 py-4">
           <h2
             id="cart-drawer-title"
             className="font-display text-2xl font-medium"
@@ -58,16 +82,16 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
             Your bag
           </h2>
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={onClose}
-            autoFocus
             className="inline-flex min-h-touch items-center rounded-pill border border-line bg-white px-4 text-sm font-medium text-ink"
           >
             Close
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-4">
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           {cart.isPending ? (
             <p role="status" className="text-sm text-ink-muted">
               Loading your bag...
@@ -155,7 +179,7 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
         </div>
 
         {items.length > 0 ? (
-          <div className="border-t border-line px-5 py-4">
+          <div className="shrink-0 border-t border-line px-5 py-4">
             <div className="mb-3 flex items-center justify-between text-sm">
               <span className="text-ink-muted">Subtotal</span>
               <Price
@@ -192,6 +216,7 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
           </div>
         ) : null}
       </aside>
-    </div>
+    </div>,
+    document.body,
   );
 }

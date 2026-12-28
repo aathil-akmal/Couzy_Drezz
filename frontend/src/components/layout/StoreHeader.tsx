@@ -1,4 +1,4 @@
-import { useSyncExternalStore, useState, type FormEvent } from 'react';
+import { useRef, useSyncExternalStore, useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../features/auth/session/authContext';
@@ -48,6 +48,7 @@ function BagButton() {
   const navigate = useNavigate();
   const authenticated = status === 'authenticated';
   const [open, setOpen] = useState(false);
+  const bagButtonRef = useRef<HTMLButtonElement>(null);
   // Fetching the server cart keeps the header badge in sync after sign-in,
   // cart mutations and across tabs/pages.
   useCartQuery(authenticated);
@@ -79,6 +80,7 @@ function BagButton() {
   return (
     <>
       <button
+        ref={bagButtonRef}
         type="button"
         aria-label={label}
         aria-haspopup="dialog"
@@ -96,7 +98,11 @@ function BagButton() {
           </span>
         ) : null}
       </button>
-      <CartDrawer open={open} onClose={() => setOpen(false)} />
+      <CartDrawer
+        open={open}
+        onClose={() => setOpen(false)}
+        returnFocusRef={bagButtonRef}
+      />
     </>
   );
 }
