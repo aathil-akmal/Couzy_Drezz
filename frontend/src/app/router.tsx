@@ -4,6 +4,7 @@ import {
   type RouteObject,
 } from 'react-router-dom';
 import { AccountShell } from '../components/layout/AccountShell';
+import { AddressBookPage } from '../features/account/pages/AddressBookPage';
 import { ChangePasswordPage } from '../features/auth/pages/ChangePasswordPage';
 import { ForgotPasswordPage } from '../features/auth/pages/ForgotPasswordPage';
 import { LoginPage } from '../features/auth/pages/LoginPage';
@@ -11,6 +12,7 @@ import { ProfilePage } from '../features/auth/pages/ProfilePage';
 import { RegisterPage } from '../features/auth/pages/RegisterPage';
 import { ResetPasswordPage } from '../features/auth/pages/ResetPasswordPage';
 import { ROLE_ADMIN } from '../features/auth/model/types';
+import { CartPage } from '../features/cart/pages/CartPage';
 import { LandingPage } from '../features/catalog/pages/LandingPage';
 import {
   CategoryPage,
@@ -18,6 +20,11 @@ import {
 } from '../features/catalog/pages/CatalogListingPage';
 import { NotFoundPage } from '../features/catalog/pages/NotFoundPage';
 import { ProductDetailPage } from '../features/catalog/pages/ProductDetailPage';
+import { CheckoutPage } from '../features/checkout/pages/CheckoutPage';
+import { CheckoutResultPage } from '../features/checkout/pages/CheckoutResultPage';
+import { FakeGatewayPage } from '../features/checkout/pages/FakeGatewayPage';
+import { OrderDetailPage } from '../features/orders/pages/OrderDetailPage';
+import { OrdersPage } from '../features/orders/pages/OrdersPage';
 import { RequireAuth } from '../routes/RequireAuth';
 import { RequireRole } from '../routes/RequireRole';
 import { RootLayout } from '../routes/RootLayout';
@@ -26,6 +33,8 @@ import {
   AdminCategoriesRoute,
   AdminDashboardRoute,
   AdminInventoryRoute,
+  AdminOrderDetailRoute,
+  AdminOrdersRoute,
   AdminProductEditorRoute,
   AdminProductsRoute,
   AdminShellRoute,
@@ -49,6 +58,10 @@ export const routes: RouteObject[] = [
       {
         element: <RequireAuth />,
         children: [
+          { path: '/cart', element: <CartPage /> },
+          { path: '/checkout', element: <CheckoutPage /> },
+          { path: '/checkout/result', element: <CheckoutResultPage /> },
+          { path: '/fake-gateway', element: <FakeGatewayPage /> },
           {
             element: <AccountShell />,
             children: [
@@ -58,6 +71,12 @@ export const routes: RouteObject[] = [
               },
               { path: '/account/profile', element: <ProfilePage /> },
               { path: '/account/password', element: <ChangePasswordPage /> },
+              { path: '/account/addresses', element: <AddressBookPage /> },
+              { path: '/account/orders', element: <OrdersPage /> },
+              {
+                path: '/account/orders/:orderNumber',
+                element: <OrderDetailPage />,
+              },
             ],
           },
         ],
@@ -79,6 +98,11 @@ export const routes: RouteObject[] = [
               { path: 'categories', element: <AdminCategoriesRoute /> },
               { path: 'attributes', element: <AdminAttributesRoute /> },
               { path: 'inventory', element: <AdminInventoryRoute /> },
+              { path: 'orders', element: <AdminOrdersRoute /> },
+              {
+                path: 'orders/:orderNumber',
+                element: <AdminOrderDetailRoute />,
+              },
             ],
           },
         ],

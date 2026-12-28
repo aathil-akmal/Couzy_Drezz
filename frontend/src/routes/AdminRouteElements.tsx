@@ -23,6 +23,12 @@ const LazyAdminAttributesPage = lazy(() =>
 const LazyAdminInventoryPage = lazy(
   () => import('../features/admin/inventory/AdminInventoryPage'),
 );
+const LazyAdminOrdersPage = lazy(
+  () => import('../features/admin/orders/pages/AdminOrdersPage'),
+);
+const LazyAdminOrderDetailPage = lazy(
+  () => import('../features/admin/orders/pages/AdminOrderDetailPage'),
+);
 
 function AdminLoading({ label }: { label: string }) {
   return (
@@ -88,6 +94,22 @@ export function AdminInventoryRoute() {
   return (
     <Suspense fallback={<AdminLoading label="Loading inventory…" />}>
       <LazyAdminInventoryPage />
+    </Suspense>
+  );
+}
+
+export function AdminOrdersRoute() {
+  return (
+    <Suspense fallback={<AdminLoading label="Loading orders…" />}>
+      <LazyAdminOrdersPage />
+    </Suspense>
+  );
+}
+
+export function AdminOrderDetailRoute() {
+  return (
+    <Suspense fallback={<AdminLoading label="Loading order…" />}>
+      <LazyAdminOrderDetailPage />
     </Suspense>
   );
 }

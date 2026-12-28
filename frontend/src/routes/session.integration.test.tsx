@@ -14,6 +14,7 @@ import {
   CUSTOMER_PROFILE,
   CUSTOMER_SESSION,
 } from '../test/fixtures/auth';
+import { TEST_CART_ONE } from '../test/fixtures/orders';
 import { renderApp } from '../test/renderApp';
 
 describe('Session bootstrap and route guards', () => {
@@ -228,5 +229,53 @@ describe('Session bootstrap and route guards', () => {
         .getAll()
         .some((query) => query.queryKey[0] === 'account'),
     ).toBe(false);
+  });
+
+  it.each([
+    ['/cart', '/cart'],
+    ['/checkout', '/checkout'],
+    [
+      '/checkout/result?order=CD-20261228-ONL12345',
+      '/checkout/result?order=CD-20261228-ONL12345',
+    ],
+    [
+      '/fake-gateway?order=CD-20261228-ONL12345&payment=FAKE-1',
+      '/fake-gateway?order=CD-20261228-ONL12345&payment=FAKE-1',
+    ],
+    ['/account/addresses', '/account/addresses'],
+    ['/account/orders', '/account/orders'],
+    [
+      '/account/orders/CD-20261228-COD12345',
+      '/account/orders/CD-20261228-COD12345',
+    ],
+    ['/admin/orders', '/admin/orders'],
+  ])(
+    'redirects a guest from %s to login with the Phase 3 returnTo',
+    async (entry, returnTo) => {
+      const { router } = renderApp({ initialEntry: entry });
+
+      expect(
+        await screen.findByRole('heading', { name: /welcome back/i }),
+      ).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/login');
+      expect(router.state.location.search).toBe(
+        `?returnTo=${encodeURIComponent(returnTo)}`,
+      );
+    },
+  );
+
+  it('populates the header bag badge from the server cart after sign-in', async () => {
+    server.use(
+      http.post('*/api/v1/auth/refresh', () =>
+        HttpResponse.json(CUSTOMER_SESSION),
+      ),
+      http.get('*/api/v1/cart', () => HttpResponse.json(TEST_CART_ONE)),
+    );
+    renderApp({ initialEntry: '/shop' });
+
+    expect(
+      await screen.findByRole('button', { name: 'Shopping bag (1 item)' }),
+    ).toBeInTheDocument();
+    expect(getCartBadgeCount()).toBe(1);
   });
 });

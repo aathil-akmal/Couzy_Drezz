@@ -18,6 +18,7 @@ import {
   TEST_PRODUCT_DETAIL,
   pageOf,
 } from '../fixtures/catalog';
+import { TEST_ADDRESSES, TEST_CART_EMPTY } from '../fixtures/orders';
 
 export const TEST_HEALTH = {
   status: 'UP',
@@ -101,6 +102,10 @@ export const handlers = [
     categoryDetail(String(params['slug'])),
   ),
   http.get('*/api/v1/catalog/filters', () => HttpResponse.json(TEST_FILTERS)),
+  http.get('*/api/v1/cart', () => HttpResponse.json(TEST_CART_EMPTY)),
+  http.get('*/api/v1/account/addresses', () =>
+    HttpResponse.json(TEST_ADDRESSES),
+  ),
   http.get('*/api/v1/products', () =>
     HttpResponse.json(pageOf(TEST_PRODUCT_CARDS)),
   ),

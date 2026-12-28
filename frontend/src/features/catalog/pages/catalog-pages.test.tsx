@@ -3,6 +3,8 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { pageOf, TEST_PRODUCT_CARDS } from '../../../test/fixtures/catalog';
+import { CUSTOMER_SESSION } from '../../../test/fixtures/auth';
+import { TEST_CART_EMPTY, TEST_CART_ONE } from '../../../test/fixtures/orders';
 import { problemResponse } from '../../../test/mocks/handlers';
 import { server } from '../../../test/mocks/server';
 import { renderApp } from '../../../test/renderApp';
@@ -143,7 +145,7 @@ describe('Catalog listing URL-driven filters', () => {
 });
 
 describe('Product detail page', () => {
-  it('disables unavailable sizes, shows low-stock availability and disabled add-to-bag', async () => {
+  it('disables unavailable sizes, shows low-stock availability and enables add-to-bag once a size is selected', async () => {
     const user = userEvent.setup();
     renderApp({ initialEntry: '/product/linen-wrap-dress' });
 
@@ -156,6 +158,12 @@ describe('Product detail page', () => {
     expect(small).toBeEnabled();
     expect(medium).toBeDisabled();
 
+    const addToBag = screen.getByRole('button', { name: /add to bag/i });
+    expect(addToBag).toBeDisabled();
+    expect(addToBag).toHaveAccessibleDescription(
+      /select a colour and size to add this piece to your bag/i,
+    );
+
     await user.click(small);
 
     expect(small).toHaveAttribute('aria-pressed', 'true');
@@ -163,10 +171,95 @@ describe('Product detail page', () => {
       await screen.findByText(/only 2 left in stock/i),
     ).toBeInTheDocument();
     expect(screen.getByText('Size S')).toBeInTheDocument();
+    expect(addToBag).toBeEnabled();
+    expect(addToBag).toHaveAccessibleDescription(
+      /prices and stock are confirmed by the store/i,
+    );
+  });
 
-    const addToBag = screen.getByRole('button', { name: /add to bag/i });
-    expect(addToBag).toBeDisabled();
-    expect(addToBag).toHaveAccessibleDescription(/phase 3/i);
+  it('redirects a guest to sign in and returns to the same product after adding to bag', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp({
+      initialEntry: '/product/linen-wrap-dress',
+    });
+
+    await screen.findByRole('heading', { name: 'Linen Wrap Dress' });
+    await user.click(screen.getByRole('button', { name: 'S' }));
+    await user.click(screen.getByRole('button', { name: /add to bag/i }));
+
+    expect(
+      await screen.findByRole('heading', { name: /welcome back/i }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/login');
+    expect(router.state.location.search).toBe(
+      '?returnTo=%2Fproduct%2Flinen-wrap-dress',
+    );
+  });
+
+  it('adds the selected variant to the server cart, updates the badge and opens the bag drawer', async () => {
+    const user = userEvent.setup();
+    let addedBody: Record<string, unknown> | null = null;
+    let cartAfterAdd = TEST_CART_EMPTY;
+    server.use(
+      http.post('*/api/v1/auth/refresh', () =>
+        HttpResponse.json(CUSTOMER_SESSION),
+      ),
+      http.get('*/api/v1/cart', () => HttpResponse.json(cartAfterAdd)),
+      http.post('*/api/v1/cart/items', async ({ request }) => {
+        addedBody = (await request.json()) as Record<string, unknown>;
+        cartAfterAdd = TEST_CART_ONE;
+        return HttpResponse.json(TEST_CART_ONE);
+      }),
+    );
+    renderApp({ initialEntry: '/product/linen-wrap-dress' });
+
+    await screen.findByRole('heading', { name: 'Linen Wrap Dress' });
+    await user.click(screen.getByRole('button', { name: 'S' }));
+    await user.click(screen.getByRole('button', { name: /add to bag/i }));
+
+    expect(
+      await screen.findByText(/was added to your bag/i),
+    ).toBeInTheDocument();
+    expect(addedBody).toEqual({ variantId: 2001, quantity: 1 });
+
+    const bagButton = await screen.findByRole('button', {
+      name: 'Shopping bag (1 item)',
+    });
+    await user.click(bagButton);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Your bag' });
+    expect(within(dialog).getByText('Linen Wrap Dress')).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole('link', { name: 'Checkout' }),
+    ).toHaveAttribute('href', '/checkout');
+  });
+
+  it('shows the server stock error naming the line when add-to-bag fails', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.post('*/api/v1/auth/refresh', () =>
+        HttpResponse.json(CUSTOMER_SESSION),
+      ),
+      http.post('*/api/v1/cart/items', () =>
+        problemResponse({
+          code: 'INSUFFICIENT_STOCK',
+          status: 409,
+          title: 'Insufficient stock',
+          detail: 'Only 0 units of Linen Wrap Dress (Blush / S) are available.',
+        }),
+      ),
+    );
+    renderApp({ initialEntry: '/product/linen-wrap-dress' });
+
+    await screen.findByRole('heading', { name: 'Linen Wrap Dress' });
+    await user.click(screen.getByRole('button', { name: 'S' }));
+    await user.click(screen.getByRole('button', { name: /add to bag/i }));
+
+    expect(
+      await screen.findByText(
+        'Only 0 units of Linen Wrap Dress (Blush / S) are available.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('swaps the gallery and size list when another colour is selected', async () => {

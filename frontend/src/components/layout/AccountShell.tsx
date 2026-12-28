@@ -61,6 +61,12 @@ export function AccountShell() {
                 <NavLink to="/account/password" className={navLinkClass}>
                   Password
                 </NavLink>
+                <NavLink to="/account/addresses" className={navLinkClass}>
+                  Addresses
+                </NavLink>
+                <NavLink to="/account/orders" className={navLinkClass}>
+                  Orders
+                </NavLink>
                 {hasRole(user, ROLE_ADMIN) ? (
                   <NavLink to="/admin" className={navLinkClass}>
                     Admin

@@ -124,13 +124,13 @@ describe('Home page storefront content', () => {
     expect(router.state.location.search).toBe('?q=linen%20dress');
   });
 
-  it('leaves the cart icon unwired and explains checkout arrives in Phase 3', async () => {
+  it('shows the shopping bag button in the header for guests', async () => {
     renderApp({ initialEntry: '/' });
 
     const cart = await screen.findByRole('button', {
       name: /shopping bag/i,
     });
-    expect(cart).toBeDisabled();
-    expect(cart).toHaveAccessibleName(/phase 3/i);
+    expect(cart).toBeEnabled();
+    expect(cart).toHaveAccessibleName('Shopping bag, empty');
   });
 });

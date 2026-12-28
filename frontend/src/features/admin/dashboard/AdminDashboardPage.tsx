@@ -14,9 +14,10 @@ export function AdminDashboardPage() {
       </div>
       <div className="rounded-soft border border-line bg-white/85 px-5 py-6 shadow-sm">
         <p className="text-sm leading-relaxed text-ink-muted">
-          This separate admin shell is the placeholder for the Phase 2
-          catalogue, inventory and order tools. Access is restricted to accounts
-          with the ADMIN role.
+          Use the navigation to manage the catalogue, colours and sizes,
+          inventory and the read-only order queue. Shipping, delivery and
+          administrative cancellation actions arrive in Phase 4. Access is
+          restricted to accounts with the ADMIN role.
         </p>
       </div>
     </section>
