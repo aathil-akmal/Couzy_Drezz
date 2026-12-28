@@ -18,11 +18,16 @@ public record PaymentProperties(
         String cancelUrl,
         String webBaseUrl) {
 
+    public static final String DEFAULT_FAKE_MERCHANT_ID = "1220000";
+    public static final String DEFAULT_FAKE_MERCHANT_SECRET = "fake-local-merchant-secret";
+
     public PaymentProperties {
         provider = provider == null || provider.isBlank() ? "fake" : provider.trim().toLowerCase();
-        fakeMerchantId = fakeMerchantId == null || fakeMerchantId.isBlank() ? "1220000" : fakeMerchantId.trim();
+        fakeMerchantId = fakeMerchantId == null || fakeMerchantId.isBlank()
+                ? DEFAULT_FAKE_MERCHANT_ID
+                : fakeMerchantId.trim();
         fakeMerchantSecret = fakeMerchantSecret == null || fakeMerchantSecret.isBlank()
-                ? "fake-local-merchant-secret"
+                ? DEFAULT_FAKE_MERCHANT_SECRET
                 : fakeMerchantSecret.trim();
         payhereMerchantId = payhereMerchantId == null ? "" : payhereMerchantId.trim();
         payhereMerchantSecret = payhereMerchantSecret == null ? "" : payhereMerchantSecret.trim();
