@@ -16,6 +16,21 @@ app:
     provider: local
     local-dir: ${STORAGE_LOCAL_PATH:target/test-uploads}
     cdn-base-url: ""
+  orders:
+    shipping-fee: "350.00"
+    currency: LKR
+    stock-reservation-minutes: "30"
+    # Keep background scheduling dormant during tests; job tests invoke the job explicitly.
+    expiry-job-interval-ms: "3600000"
+    expiry-job-initial-delay-ms: "3600000"
+  payments:
+    provider: fake
+    fake-merchant-id: "1220000"
+    fake-merchant-secret: "test-fake-merchant-secret"
+    notify-url: ""
+    return-url: ""
+    cancel-url: ""
+    web-base-url: "http://localhost:5173"
   auth:
     # Test-only value; never used outside the test profile.
     signing-key: ${JWT_SIGNING_KEY:test-profile-only-signing-key-not-for-any-real-environment}

@@ -2,6 +2,7 @@ package com.couzydrezz.inventory.repository;
 
 import com.couzydrezz.inventory.entity.InventoryMovementEntity;
 import java.util.Collection;
+import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -14,4 +15,8 @@ public interface InventoryMovementRepository extends JpaRepository<InventoryMove
     boolean existsByVariantId(Long variantId);
 
     boolean existsByVariantIdIn(Collection<Long> variantIds);
+
+    boolean existsByOrderIdAndVariantIdAndType(Long orderId, Long variantId, String type);
+
+    List<InventoryMovementEntity> findByOrderIdOrderByCreatedAtAscIdAsc(Long orderId);
 }

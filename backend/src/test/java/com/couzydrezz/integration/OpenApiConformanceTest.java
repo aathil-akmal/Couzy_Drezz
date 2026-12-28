@@ -156,14 +156,61 @@ class OpenApiConformanceTest extends AbstractMySqlIntegrationTest {
         assertStatuses(paths, "/api/v1/admin/inventory/{variantId}/movements", "get",
                 "200", "400", "401", "403", "404");
 
+        // Phase 3 customer cart, addresses, checkout and orders contract.
+        assertStatuses(paths, "/api/v1/cart", "get", "200", "401");
+        assertStatuses(paths, "/api/v1/cart", "delete", "204", "401");
+        assertStatuses(paths, "/api/v1/cart/items", "post", "200", "400", "401", "404", "409");
+        assertStatuses(paths, "/api/v1/cart/items/{variantId}", "patch", "200", "400", "401", "404", "409");
+        assertStatuses(paths, "/api/v1/cart/items/{variantId}", "delete", "204", "401", "404");
+        assertStatuses(paths, "/api/v1/account/addresses", "get", "200", "401");
+        assertStatuses(paths, "/api/v1/account/addresses", "post", "201", "400", "401");
+        assertStatuses(paths, "/api/v1/account/addresses/{id}", "get", "200", "401", "404");
+        assertStatuses(paths, "/api/v1/account/addresses/{id}", "put", "200", "400", "401", "404");
+        assertStatuses(paths, "/api/v1/account/addresses/{id}", "delete", "204", "401", "404");
+        assertStatuses(paths, "/api/v1/account/addresses/{id}/set-default", "post", "200", "400", "401", "404");
+        assertStatuses(paths, "/api/v1/checkout/preview", "post", "200", "400", "401", "404", "409");
+        assertStatuses(paths, "/api/v1/account/orders", "post", "201", "400", "401", "404", "409", "502");
+        assertStatuses(paths, "/api/v1/account/orders", "get", "200", "400", "401");
+        assertStatuses(paths, "/api/v1/account/orders/{orderNumber}", "get", "200", "401", "404");
+        assertStatuses(paths, "/api/v1/account/orders/{orderNumber}/payments", "post",
+                "201", "400", "401", "404", "409", "502");
+        assertStatuses(paths, "/api/v1/account/orders/{orderNumber}/cancel", "post",
+                "200", "400", "401", "404", "409");
+
+        // Phase 3 admin read-only orders, fake gateway simulator and public webhook.
+        assertStatuses(paths, "/api/v1/admin/orders", "get", "200", "400", "401", "403");
+        assertStatuses(paths, "/api/v1/admin/orders/{orderNumber}", "get", "200", "401", "403", "404");
+        assertStatuses(paths, "/api/v1/fake-gateway/checkout/{paymentReference}/simulate", "post",
+                "200", "400", "401", "404", "409");
+        assertStatuses(paths, "/api/v1/webhooks/payments/{provider}", "post", "200", "400", "404");
+        assertThat(paths.get("/api/v1/webhooks/payments/{provider}").get("post").has("security"))
+                .as("Webhook route authenticates by signature, not bearer token")
+                .isFalse();
+        assertThat(paths.get("/api/v1/account/orders").get("post").get("parameters").toString())
+                .contains("Idempotency-Key");
+        assertThat(paths.get("/api/v1/account/orders/{orderNumber}/payments").get("post").get("parameters").toString())
+                .contains("Idempotency-Key");
+
         // Every admin route must carry the bearer security requirement.
         for (String adminPath : new String[] {
-            "/api/v1/admin/categories", "/api/v1/admin/products", "/api/v1/admin/inventory"
+            "/api/v1/admin/categories", "/api/v1/admin/products", "/api/v1/admin/inventory",
+            "/api/v1/admin/orders", "/api/v1/admin/orders/{orderNumber}"
         }) {
             paths.get(adminPath).properties().forEach(method -> assertThat(method.getValue().get("security"))
                     .as("ADMIN route " + adminPath + " must require bearerAuth")
                     .isNotNull());
         }
+        for (String customerPath : new String[] {
+            "/api/v1/cart", "/api/v1/account/addresses", "/api/v1/checkout/preview", "/api/v1/account/orders"
+        }) {
+            assertThat(paths.get(customerPath).get("get") != null
+                            ? paths.get(customerPath).get("get").get("security")
+                            : paths.get(customerPath).get("post").get("security"))
+                    .as("Customer route " + customerPath + " must require bearerAuth")
+                    .isNotNull();
+        }
+        assertThat(paths.get("/api/v1/admin/orders").get("get").get("security").toString())
+                .contains("bearerAuth");
         assertThat(paths.get("/api/v1/products").get("get").has("security")).isFalse();
         assertThat(paths.get("/api/v1/media/{folder}/{productId}/{filename}").get("get").has("security")).isFalse();
 

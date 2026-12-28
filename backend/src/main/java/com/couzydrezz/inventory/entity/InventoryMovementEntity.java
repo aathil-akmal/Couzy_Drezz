@@ -19,6 +19,10 @@ public class InventoryMovementEntity {
 
     public static final String TYPE_STOCK_IN = "STOCK_IN";
     public static final String TYPE_ADJUSTMENT = "ADJUSTMENT";
+    public static final String TYPE_RESERVATION = "RESERVATION";
+    public static final String TYPE_RELEASE = "RELEASE";
+    public static final String TYPE_SALE = "SALE";
+    public static final String TYPE_RETURN = "RETURN";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

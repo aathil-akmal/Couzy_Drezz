@@ -86,6 +86,8 @@ public class SecurityConfig {
                         .hasAnyRole("CUSTOMER", "ADMIN")
                         .requestMatchers("/api/v1/cart/**", "/api/v1/checkout/**")
                         .authenticated()
+                        .requestMatchers("/api/v1/fake-gateway/**")
+                        .authenticated()
                         .requestMatchers("/api/v1/admin/**")
                         .hasRole("ADMIN")
                         .anyRequest()

@@ -2,6 +2,7 @@ package com.couzydrezz.inventory.repository;
 
 import com.couzydrezz.inventory.entity.InventoryEntity;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -9,6 +10,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -30,4 +32,24 @@ public interface InventoryRepository extends JpaRepository<InventoryEntity, Long
             @Param("filterByVariants") boolean filterByVariants,
             @Param("variantIds") Collection<Long> variantIds,
             Pageable pageable);
+
+    /**
+     * Single conditional UPDATE re-checking available stock in the database so
+     * two concurrent reservations of the last unit cannot both succeed.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("update InventoryEntity i "
+            + "set i.quantityReserved = i.quantityReserved + :quantity, "
+            + "i.version = i.version + 1, i.updatedAt = :now "
+            + "where i.variantId = :variantId "
+            + "and (i.quantityOnHand - i.quantityReserved) >= :quantity")
+    int reserve(@Param("variantId") Long variantId, @Param("quantity") int quantity, @Param("now") Instant now);
+
+    /** Single conditional UPDATE releasing a previously reserved quantity. */
+    @Modifying(flushAutomatically = true)
+    @Query("update InventoryEntity i "
+            + "set i.quantityReserved = i.quantityReserved - :quantity, "
+            + "i.version = i.version + 1, i.updatedAt = :now "
+            + "where i.variantId = :variantId AND i.quantityReserved >= :quantity")
+    int release(@Param("variantId") Long variantId, @Param("quantity") int quantity, @Param("now") Instant now);
 }

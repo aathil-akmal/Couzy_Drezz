@@ -1,0 +1,39 @@
+package com.couzydrezz.payment.controller;
+
+import com.couzydrezz.payment.dto.FakeGatewaySimulationRequest;
+import com.couzydrezz.payment.dto.FakeGatewaySimulationResponse;
+import com.couzydrezz.payment.service.FakeGatewayService;
+import com.couzydrezz.security.AuthenticatedUser;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Local-only fake gateway simulation endpoint backing the SPA fake-gateway page. */
+@RestController
+@RequestMapping("/api/v1/fake-gateway")
+@SecurityRequirement(name = "bearerAuth")
+@Tag(name = "Fake gateway", description = "Local/test payment simulator (active only for the fake adapter)")
+public class FakeGatewayController {
+
+    private final FakeGatewayService fakeGatewayService;
+
+    public FakeGatewayController(FakeGatewayService fakeGatewayService) {
+        this.fakeGatewayService = fakeGatewayService;
+    }
+
+    @PostMapping("/checkout/{paymentReference}/simulate")
+    @Operation(summary = "Post a signed fake gateway notification for the caller's payment attempt")
+    public FakeGatewaySimulationResponse simulate(
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            @PathVariable String paymentReference,
+            @Valid @RequestBody FakeGatewaySimulationRequest request) {
+        return fakeGatewayService.simulate(principal.userId(), paymentReference, request);
+    }
+}

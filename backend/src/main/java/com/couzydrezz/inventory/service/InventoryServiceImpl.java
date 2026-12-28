@@ -7,6 +7,9 @@ import com.couzydrezz.common.api.PageResponse;
 import com.couzydrezz.common.exception.ApiException;
 import com.couzydrezz.inventory.api.InventoryService;
 import com.couzydrezz.inventory.api.InventorySnapshot;
+import com.couzydrezz.inventory.api.OrderMovementView;
+import com.couzydrezz.inventory.api.StockLine;
+import com.couzydrezz.inventory.api.StockReservationOutcome;
 import com.couzydrezz.inventory.dto.InventoryAdjustmentRequest;
 import com.couzydrezz.inventory.dto.InventoryMovementResponse;
 import com.couzydrezz.inventory.dto.InventoryViewResponse;
@@ -119,6 +122,97 @@ public class InventoryServiceImpl implements InventoryService {
             return false;
         }
         return movementRepository.existsByVariantIdIn(variantIds);
+    }
+
+    @Override
+    @Transactional
+    public StockReservationOutcome reserveForOrder(long orderId, List<StockLine> lines, String reason) {
+        if (lines == null || lines.isEmpty()) {
+            return StockReservationOutcome.insufficientStock(0L, 0);
+        }
+        Instant now = clock.instant();
+        String normalizedReason = truncate(reason == null || reason.isBlank() ? "Order reservation" : reason.trim());
+        for (StockLine line : lines) {
+            if (movementRepository.existsByOrderIdAndVariantIdAndType(
+                    orderId, line.variantId(), InventoryMovementEntity.TYPE_RESERVATION)) {
+                continue;
+            }
+            int updated = inventoryRepository.reserve(line.variantId(), line.quantity(), now);
+            if (updated == 0) {
+                int available = inventoryRepository
+                        .findByVariantId(line.variantId())
+                        .map(InventoryEntity::availableQuantity)
+                        .orElse(0);
+                return StockReservationOutcome.insufficientStock(line.variantId(), available);
+            }
+            movementRepository.save(new InventoryMovementEntity(
+                    line.variantId(),
+                    orderId,
+                    InventoryMovementEntity.TYPE_RESERVATION,
+                    0,
+                    line.quantity(),
+                    normalizedReason,
+                    null,
+                    now));
+        }
+        movementRepository.flush();
+        return StockReservationOutcome.ok();
+    }
+
+    @Override
+    @Transactional
+    public StockReservationOutcome releaseForOrder(long orderId, List<StockLine> lines, String reason) {
+        if (lines == null || lines.isEmpty()) {
+            return StockReservationOutcome.ok();
+        }
+        Instant now = clock.instant();
+        String normalizedReason = truncate(reason == null || reason.isBlank() ? "Order cancellation" : reason.trim());
+        for (StockLine line : lines) {
+            if (movementRepository.existsByOrderIdAndVariantIdAndType(
+                    orderId, line.variantId(), InventoryMovementEntity.TYPE_RELEASE)) {
+                continue;
+            }
+            int updated = inventoryRepository.release(line.variantId(), line.quantity(), now);
+            if (updated == 0) {
+                int available = inventoryRepository
+                        .findByVariantId(line.variantId())
+                        .map(InventoryEntity::availableQuantity)
+                        .orElse(0);
+                return StockReservationOutcome.insufficientStock(line.variantId(), available);
+            }
+            movementRepository.save(new InventoryMovementEntity(
+                    line.variantId(),
+                    orderId,
+                    InventoryMovementEntity.TYPE_RELEASE,
+                    0,
+                    -line.quantity(),
+                    normalizedReason,
+                    null,
+                    now));
+        }
+        movementRepository.flush();
+        return StockReservationOutcome.ok();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<OrderMovementView> findMovementsForOrder(long orderId) {
+        return movementRepository.findByOrderIdOrderByCreatedAtAscIdAsc(orderId).stream()
+                .map(movement -> new OrderMovementView(
+                        movement.getId(),
+                        movement.getVariantId(),
+                        movement.getOrderId(),
+                        movement.getType(),
+                        movement.getOnHandDelta(),
+                        movement.getReservedDelta(),
+                        movement.getReason(),
+                        movement.getActorUserId(),
+                        movement.getCreatedAt()))
+                .toList();
+    }
+
+    private static String truncate(String value) {
+        return value.length() > 255 ? value.substring(0, 255) : value;
     }
 
     @Transactional(readOnly = true)

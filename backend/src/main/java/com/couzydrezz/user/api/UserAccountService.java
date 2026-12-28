@@ -1,5 +1,8 @@
 package com.couzydrezz.user.api;
 
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -19,6 +22,22 @@ public interface UserAccountService {
     Optional<UserCredentials> findByEmail(String normalizedEmail);
 
     Optional<UserCredentials> findById(long userId);
+
+    /** Safe summary (no credentials) used by order placement and admin order detail. */
+    Optional<AccountSummary> findAccountSummary(long userId);
+
+    /** Batch safe summaries for the admin order queue. */
+    Map<Long, AccountSummary> findAccountSummaries(Collection<Long> userIds);
+
+    /** User IDs whose e-mail contains the query, used to search admin orders by customer e-mail. */
+    List<Long> findUserIdsByEmailContaining(String query);
+
+    /**
+     * Locks the user's row for the current transaction, serialising
+     * transactional guards such as the open-COD-order limit. Returns false when
+     * the user does not exist or is not active.
+     */
+    boolean lockActiveUser(long userId);
 
     /**
      * Applies a PATCH-style profile update; {@code null} leaves a field
