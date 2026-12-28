@@ -109,6 +109,19 @@ The prompt-vs-plan conflicts were reported in chat before implementation. The re
     left in the shared test schema by earlier tests were also processed; the test now calls
     `orderExpiryJob.run("PRE-TEST")` before expiring its own order to drain stale expired orders,
     because the job is supposed to process every expired order.
+18. **Blank local settings and alternate env files (hardening).** `OrderProperties` and
+    `PaymentProperties` treat blank numeric/URL values as unset: blank
+    `STOCK_RESERVATION_MINUTES` falls back to `30` minutes (also blank `FLAT_SHIPPING_FEE`
+    falls back to `350.00` and blank `APP_CURRENCY` to `LKR`), blank `PAYMENT_NOTIFY_URL` falls back
+    to `http://localhost:8080/api/v1/webhooks/payments/fake`, blank `PAYMENT_RETURN_URL` /
+    `PAYMENT_CANCEL_URL` / `WEB_BASE_URL` fall back to `http://localhost:5173/checkout/result` /
+    `http://localhost:5173`, and a blank `PAYMENT_PROVIDER` falls back to `fake`. A local `dev`
+    `.env` with `PAYMENT_PROVIDER=payhere`, blank PayHere credentials, blank URLs and blank
+    `STOCK_RESERVATION_MINUTES` starts with the fake adapter fallback (a warning is logged).
+    `node scripts/dev.mjs --env-file <path>` (also `--env-file=<path>`) loads an alternate env file
+    resolved relative to the current directory or absolute, without modifying the real root `.env`.
+    Tests: `Phase3PropertiesTest` (blank binding/defaults and trimmed explicit values) and the
+    `PaymentGatewayConfigTest` dev-profile startup case.
 
 Additional documented choices:
 
@@ -290,6 +303,15 @@ Additional documented choices:
   `0`. Trivy `fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed` reported **0
   vulnerabilities** for `backend/pom.xml` and `frontend/package-lock.json`. The Postman check
   passed (`scripts checked 99 bad 0`, 94 requests, no long bearer/password values).
+- **Local config hardening verification:** `Phase3PropertiesTest` (3) and
+  `PaymentGatewayConfigTest` (11) passed, **14 tests, 0 failures**. Running
+  `node scripts/dev.mjs --skip-db --env-file <temporary copy of the real .env>` in an isolated
+  temporary worktree with alternate ports reached `[dev] Ready`: `GET /api/v1/health` returned `UP`,
+  `GET /api/v1/payments/config` returned `fakeGatewayEnabled=true`, and the Vite dev server
+  returned HTTP 200. The app started in `dev` with `PAYMENT_PROVIDER=payhere`, blank credentials,
+  blank URLs and blank `STOCK_RESERVATION_MINUTES`, and logged the fake-adapter fallback warning;
+  the blank-default resolution itself is covered by `Phase3PropertiesTest`. The copied file and
+  worktree were deleted afterwards; the real root `.env` was not modified.
 - **Concurrency hardening verification:** 20/20 consecutive runs of
   `Phase3ConcurrencyIntegrationTest` passed (5/5 tests per run, 100/100 executions; per-test counts
   in item 17). The temporary read-then-write mutation made the last-unit test fail as recorded in
@@ -314,8 +336,12 @@ all real values in the git-ignored `.env`; never paste secrets into files or log
 > differs. The Vite dev server always runs on <http://localhost:5173> and proxies `/api` to
 > `http://localhost:${BACKEND_PORT}`. If `.env` still has `PAYMENT_PROVIDER=payhere` with blank
 > `PAYHERE_MERCHANT_ID`/`PAYHERE_MERCHANT_SECRET`, the backend logs a warning and uses the fake
-> adapter; setting `PAYMENT_PROVIDER=fake` in `.env` is also supported. For a quicker expiry demo,
-> temporarily set `STOCK_RESERVATION_MINUTES=2` in `.env` before starting (restore it afterwards).
+> adapter; setting `PAYMENT_PROVIDER=fake` in `.env` is also supported. Blank
+> `STOCK_RESERVATION_MINUTES`, `PAYMENT_NOTIFY_URL` and `PAYMENT_RETURN_URL` values are treated as
+> unset and use their defaults. For a quicker expiry demo, temporarily set
+> `STOCK_RESERVATION_MINUTES=2` in `.env` before starting (restore it afterwards). To try an
+> alternate env file without editing `.env`, run
+> `node scripts/dev.mjs --skip-db --env-file <path>`.
 
 ### 0. First-time configuration
 

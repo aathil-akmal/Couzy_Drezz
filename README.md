@@ -82,7 +82,11 @@ run applies Flyway `V1`–`V6` and seeds only reference data (7 colours, 13 size
 departments); there are no sample products.
 
 If a database is already running and you only want the two apps, use
-`node scripts/dev.mjs --skip-db`.
+`node scripts/dev.mjs --skip-db`. To try a different environment file without editing the real
+root `.env`, pass `--env-file <path>` (relative to the current directory or absolute), for example
+`node scripts/dev.mjs --skip-db --env-file .env.example`. Blank numeric and URL values such as
+`STOCK_RESERVATION_MINUTES`, `PAYMENT_NOTIFY_URL` and `PAYMENT_RETURN_URL` are treated as unset and
+fall back to their defaults (`30` minutes and the local checkout/fake-webhook URLs).
 
 ### Manual equivalent
 

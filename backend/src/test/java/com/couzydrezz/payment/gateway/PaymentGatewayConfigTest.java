@@ -2,9 +2,11 @@ package com.couzydrezz.payment.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.couzydrezz.config.OrderProperties;
 import com.couzydrezz.config.PaymentProperties;
 import com.couzydrezz.payment.api.PaymentGateway;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import org.junit.jupiter.api.Test;
@@ -87,6 +89,31 @@ class PaymentGatewayConfigTest {
     }
 
     @Test
+    void dev_profile_starts_with_payhere_blank_credentials_and_blank_order_and_payment_settings() {
+        runner.withInitializer(profiles("dev"))
+                .withPropertyValues(
+                        "app.payments.provider=payhere",
+                        "app.payments.payhere-merchant-id=",
+                        "app.payments.payhere-merchant-secret=",
+                        "app.payments.notify-url=",
+                        "app.payments.return-url=",
+                        "app.payments.cancel-url=",
+                        "app.orders.stock-reservation-minutes=")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).hasSingleBean(PaymentGateway.class);
+                    assertThat(context.getBean(PaymentGateway.class)).isInstanceOf(FakePaymentGateway.class);
+                    PaymentProperties payments = context.getBean(PaymentProperties.class);
+                    assertThat(payments.notifyUrl())
+                            .isEqualTo("http://localhost:8080/api/v1/webhooks/payments/fake");
+                    assertThat(payments.returnUrl()).isEqualTo("http://localhost:5173/checkout/result");
+                    assertThat(payments.cancelUrl()).isEqualTo("http://localhost:5173/checkout/result");
+                    OrderProperties orders = context.getBean(OrderProperties.class);
+                    assertThat(orders.stockReservationTtl()).isEqualTo(Duration.ofMinutes(30));
+                });
+    }
+
+    @Test
     void test_profile_allows_payhere_blank_credentials_fallback_to_fake() {
         assertSelectsFakeGateway(
                 runner.withInitializer(profiles("test"))
@@ -150,7 +177,7 @@ class PaymentGatewayConfigTest {
     }
 
     @Configuration(proxyBeanMethods = false)
-    @EnableConfigurationProperties(PaymentProperties.class)
+    @EnableConfigurationProperties({PaymentProperties.class, OrderProperties.class})
     static class TestConfig {
 
         @Bean
