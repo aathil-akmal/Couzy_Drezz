@@ -4,14 +4,17 @@ Considered clothing, softly made. Couzy Drezz is a React single-page storefront 
 modular-monolith API backed by MySQL 8. Architecture source of truth:
 [`docs/Couzy-Drezz-Architecture-Plan-v1.2.pdf`](docs/Couzy-Drezz-Architecture-Plan-v1.2.pdf).
 
-**Current phase: Phase 2 — Catalogue, media and inventory foundations.** On top of Phase 1
-identity and access, the repository now has the catalogue schema (`V4`/`V5`, reference data only),
-public catalogue/filter APIs, admin category/colour/size/product/variant/image APIs, inventory
-foundations (stock-in, adjustments, append-only ledger), image upload with metadata stripping and
-a local-disk storage adapter, the storefront browse/detail experience, the admin catalogue and
-inventory screens, and updated OpenAPI/Postman artifacts. No cart, order, address, payment or
-review features exist yet; they are carried to later phases (see
-[`docs/phase-notes/phase-2.md`](docs/phase-notes/phase-2.md)).
+**Current phase: Phase 3 — Cart, checkout and orders.** On top of Phase 1 identity and Phase 2
+catalogue/inventory, the repository now has the `V6` order schema, customer address books with
+Sri Lankan validation and defaults, a server-recalculated cart and cart drawer, checkout preview
+and idempotent order placement, atomic stock reservation/release, COD and online payment flows
+(fake gateway adapter plus a signed webhook pipeline, with `payments`/`payment_events` tables), the
+single-instance `@Scheduled` reservation-expiry job (`job_runs`), customer order history/detail
+with timeline, cancellation and payment retry, a read-only admin order queue/detail, and updated
+OpenAPI/Postman artifacts. Phase 3 scope only: there is no real PayHere adapter, no refunds
+table/flow, no admin ship/deliver/cancel actions and no order e-mail/outbox writes; those and
+reviews are carried to later phases (see
+[`docs/phase-notes/phase-3.md`](docs/phase-notes/phase-3.md)).
 
 ## Repository layout
 
@@ -21,6 +24,9 @@ frontend/               Vite, React, TypeScript (strict), Tailwind CSS, TanStack
 docs/                   Approved architecture plan, confirmed decisions, phase notes
 docker/mysql/init/      Local MySQL bootstrap (least-privilege app user + migration user)
 scripts/dev.mjs         One-command local start (MySQL + backend + frontend)
+scripts/gen_openapi.py  Regenerates docs/openapi/couzy-drezz-openapi.json from backend sources
+scripts/gen_postman.py  Regenerates docs/postman/Couzy-Drezz.postman_collection.json
+scripts/check_postman.js Validates the generated Postman collection (paths, syntax, secrets)
 .github/                CI workflow and pull-request template
 docker-compose.yml      MySQL 8 (utf8mb4 / utf8mb4_0900_ai_ci), named volume, healthcheck
 .env.example            Every environment variable the plan names (placeholder values only)
@@ -56,14 +62,19 @@ node scripts/dev.mjs
 Open <http://localhost:5173>: the storefront calls `GET /api/v1/health` through the Vite proxy and
 shows **Service online · API UP · v0.1.0-SNAPSHOT**. The home page shows the seeded departments
 (Men, Women, Kids) and featured products from the catalogue; `/shop` and `/category/:slug` provide
-URL-driven filters, and `/product/:slug` shows the product detail. The separate admin workspace at
-`/admin` (ADMIN accounts only) provides Products, Categories, Colours & sizes and Inventory
-screens. Uploaded product images are written under `STORAGE_LOCAL_PATH` (default `./uploads/`,
-git-ignored) by the local-disk adapter.
+URL-driven filters, and `/product/:slug` shows the product detail. Signed-in customers can add to
+the bag, manage addresses at `/account/addresses`, check out at `/checkout` (COD or online through
+the local fake gateway at `/fake-gateway`), and follow orders at `/account/orders` with
+confirmation, timeline, cancellation and payment retry; the result page polls `/checkout/result`.
+The separate admin workspace at `/admin` (ADMIN accounts only) provides Products, Categories,
+Colours & sizes, Inventory and a read-only Orders queue/detail (`/admin/orders`). Uploaded product
+images are written under `STORAGE_LOCAL_PATH` (default `./uploads/`, git-ignored) by the local-disk
+adapter. Online payments use the fake adapter (`PAYMENT_PROVIDER=fake`; a local `.env` with
+`PAYMENT_PROVIDER=payhere` and blank merchant credentials falls back to fake with a warning).
 
 Stop the apps with `Ctrl+C`; MySQL keeps its named volume (`couzy_drezz_mysql_data`) between runs.
 Stop it with `docker compose down`, or reset the database with `docker compose down -v`. A clean
-run applies Flyway `V1`–`V5` and seeds only reference data (7 colours, 13 sizes and the top-level
+run applies Flyway `V1`–`V6` and seeds only reference data (7 colours, 13 sizes and the top-level
 departments); there are no sample products.
 
 If a database is already running and you only want the two apps, use
@@ -93,19 +104,32 @@ curl http://localhost:8080/api/v1/catalog/filters
 curl "http://localhost:8080/api/v1/products?sort=featured&pageSize=4"
 ```
 
-To inspect Flyway and the Phase 2 schema:
+To inspect Flyway and the Phase 3 schema:
 
 ```bash
 docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot couzy_drezz -e "SELECT version, description, success FROM flyway_schema_history; SHOW TABLES;"'
 ```
 
-Expect `V1`–`V5` applied and the Phase 2 tables: `categories`, `products`, `colors`, `sizes`,
-`product_colors`, `product_variants`, `product_images`, `inventory`, `inventory_movements`.
-Only health, the public catalogue/category/media endpoints and auth flows are public on the
-application port; admin catalogue and inventory endpoints under `/api/v1/admin/**` require an
-`ADMIN` bearer token (`401` for guests, `403` for customers). Actuator exposes only `health`,
-served on a separate management port (`management.server.port`, default `8090`) bound to
-`127.0.0.1`; `/actuator` paths on the main application port remain denied (`403`).
+Expect `V1`–`V6` applied and the Phase 2/3 tables: `categories`, `products`, `colors`, `sizes`,
+`product_colors`, `product_variants`, `product_images`, `inventory`, `inventory_movements`,
+`addresses`, `carts`, `cart_items`, `orders`, `order_items`, `order_addresses`,
+`order_status_history`, `payments`, `payment_events` and `job_runs`.
+Only health, the public catalogue/category/media endpoints, auth flows and the signed payment
+webhook (`POST /api/v1/webhooks/payments/{provider}`) are public on the application port; cart,
+checkout, fake-gateway simulation and account/order endpoints require an authenticated customer,
+admin catalogue/inventory/order endpoints under `/api/v1/admin/**` require an `ADMIN` bearer token
+(`401` for guests, `403` for customers), and cross-customer address/order access returns `404`.
+Actuator exposes only `health`, served on a separate management port (`management.server.port`,
+default `8090`) bound to `127.0.0.1`; `/actuator` paths on the main application port remain denied
+(`403`).
+
+The checked-in API documentation is generated by committed, rerunnable scripts:
+
+```bash
+python scripts/gen_openapi.py
+python scripts/gen_postman.py
+node scripts/check_postman.js docs/postman/Couzy-Drezz.postman_collection.json
+```
 
 ## Tests and builds
 
@@ -118,12 +142,13 @@ cd frontend && npm ci && npm run lint && npm run typecheck && npm test && npm ru
 ```
 
 The Testcontainers tests (`CouzyDrezzApplicationTests`, `MySqlMigrationIntegrationTest`, the
-catalogue/inventory/upload integration tests, the data-driven authorization matrix and the others
-in `backend/src/test/java/com/couzydrezz/integration`) run when Docker is available and are
-skipped automatically without Docker. They must pass in CI. The Phase 2 suite currently covers
-108 backend tests in 31 classes and 94 frontend tests in 9 files; see
-[`docs/phase-notes/phase-2.md`](docs/phase-notes/phase-2.md) for the breakdown, security-scan
-equivalents and the manual Windows Command Prompt + browser demonstration script.
+catalogue/inventory/upload and Phase 3 address/cart/order/payment/concurrency integration tests,
+the data-driven authorization matrix and the others in
+`backend/src/test/java/com/couzydrezz/integration`) run when Docker is available and are skipped
+automatically without Docker. They must pass in CI. The Phase 3 suite currently covers 136 backend
+tests in 40 test classes and 136 frontend tests in 14 files; see
+[`docs/phase-notes/phase-3.md`](docs/phase-notes/phase-3.md) for the breakdown, security-scan
+equivalents, carry-overs and the manual Windows Command Prompt + browser demonstration script.
 
 ## Configuration and secrets
 
@@ -152,13 +177,21 @@ equivalents and the manual Windows Command Prompt + browser demonstration script
 - Actuator `health` is served on a separate management port (`management.server.port`, default
   `8090`) bound to `127.0.0.1` (`management.server.address` in `application.yml`), so readiness
   probes do not require exposing `/actuator` on the main application port.
+- Phase 3 payments use the fake adapter only: `PAYMENT_PROVIDER=fake`,
+  `PAYMENT_FAKE_MERCHANT_ID=1220000`, `PAYMENT_FAKE_MERCHANT_SECRET=fake-local-merchant-secret`
+  (non-secret local defaults), `STOCK_RESERVATION_MINUTES=30`, `FLAT_SHIPPING_FEE=350.00`,
+  `APP_CURRENCY=LKR`, `PAYMENT_NOTIFY_URL`, `PAYMENT_RETURN_URL`, `PAYMENT_CANCEL_URL`,
+  `EXPIRY_JOB_INTERVAL_MS=60000` and `EXPIRY_JOB_INITIAL_DELAY_MS=60000`. All are documented in
+  `.env.example` and `backend/.env.example`; no real PayHere credentials are used in Phase 3.
 - Flyway migrations: `V1__baseline.sql`, `V2`/`V3` identity and outbox (Phase 1),
-  `V4__catalog_and_inventory.sql` (Phase 2 tables, constraints, indexes, FULLTEXT) and
-  `V5__catalog_reference_data.sql` (reference-only colours, sizes and departments).
-- Phase 2 conflict/deferral notes (nullable `inventory_movements.order_id` without FK until
-  Phase 3, `products.rating_average`/`review_count` without review features, local media route,
-  deferred S3 adapter, optimistic-lock `version` columns, primary-image rules) are recorded in
-  `docs/phase-notes/phase-2.md`.
+  `V4__catalog_and_inventory.sql` (Phase 2 tables, constraints, indexes, FULLTEXT),
+  `V5__catalog_reference_data.sql` (reference-only colours, sizes and departments) and
+  `V6__cart_checkout_orders_and_payments.sql` (Phase 3 addresses, cart, orders, payments,
+  `job_runs` and the deferred `inventory_movements.order_id` FK).
+- Phase 3 conflict/deferral notes (fake gateway and payments scope, paid-order cancellation rules,
+  late-success refund marker instead of a refunds table, read-only admin orders, `job_runs`, local
+  `.env` fake fallback, retry idempotency hashing, Sri Lankan address rules) are recorded in
+  `docs/phase-notes/phase-3.md`. Phase 2 notes remain in `docs/phase-notes/phase-2.md`.
 
 ## Documentation
 
@@ -170,10 +203,15 @@ equivalents and the manual Windows Command Prompt + browser demonstration script
 - [`docs/phase-notes/phase-2.md`](docs/phase-notes/phase-2.md) — Phase 2 conflicts/deviations,
   EXPLAIN output, test counts, carry-overs and the Windows Command Prompt + browser demonstration
   script
+- [`docs/phase-notes/phase-3.md`](docs/phase-notes/phase-3.md) — Phase 3 conflicts/deviations,
+  implementation notes, test counts, Phase 4/6 carry-overs, retention additions and the Windows
+  Command Prompt + browser demonstration script
 - [`docs/openapi/couzy-drezz-openapi.json`](docs/openapi/couzy-drezz-openapi.json) — OpenAPI 3.1
-  contract (32 paths, 45 operations, 48 schemas)
+  contract (47 paths, 66 operations, 74 schemas), regenerated by `scripts/gen_openapi.py`
 - [`docs/postman/Couzy-Drezz.postman_collection.json`](docs/postman/Couzy-Drezz.postman_collection.json)
-  — Postman collection (Authentication, Account, Catalogue, Inventory, Health)
+  — Postman collection (94 requests: Authentication, Account, Addresses, Cart, Checkout and Orders,
+  Admin Orders, Payment webhooks, Catalogue, Inventory, Health), regenerated by
+  `scripts/gen_postman.py` and validated by `scripts/check_postman.js`
 - [`docs/Couzy-Drezz-Architecture-Plan-v1.2.pdf`](docs/Couzy-Drezz-Architecture-Plan-v1.2.pdf) —
   approved plan
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — branch workflow and manual branch-protection checklist
