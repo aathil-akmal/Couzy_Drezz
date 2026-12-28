@@ -93,6 +93,23 @@ The prompt-vs-plan conflicts were reported in chat before implementation. The re
     and `404`), `OrderPaymentFlowIntegrationTest` (public flag true in the fake test profile) and
     `checkout.test.tsx` (`/fake-gateway` renders 404 and never calls simulate when disabled).
 
+17. **Concurrency hardening evidence.** `Phase3ConcurrencyIntegrationTest` (5 concurrency tests)
+    was run 20 consecutive times against MySQL: every run passed (20/20 runs, 100/100 test
+    executions) and each of the 5 tests passed 20/20. A temporary mutation replacing the atomic
+    conditional `UPDATE` in `InventoryServiceImpl.reserveForOrder` with a read-then-write
+    (`findByVariantId` -> modify -> `saveAndFlush`) made
+    `last_unit_is_reserved_exactly_once_when_two_customers_checkout_in_parallel` fail
+    (`expected: "INSUFFICIENT_STOCK" but was: "STALE_RESOURCE"`, an optimistic-lock conflict); the
+    mutation was reverted without being committed and the test passed again. Two concurrency test
+    failures seen during development were test bugs, not application bugs: (a) the last-unit test
+    sorted response statuses then asserted `containsExactly(409, 201)`, but sorted statuses are
+    `[201, 409]`; correcting the assertion order was the fix because the conditional update already
+    let exactly one winner reserve the unit and rejected the loser with `INSUFFICIENT_STOCK`; (b)
+    the parallel-expiry test expected `sum(itemsProcessed) == 1` but got `2` because expired orders
+    left in the shared test schema by earlier tests were also processed; the test now calls
+    `orderExpiryJob.run("PRE-TEST")` before expiring its own order to drain stale expired orders,
+    because the job is supposed to process every expired order.
+
 Additional documented choices:
 
 - **Error codes added:** `INSUFFICIENT_STOCK` (409), `CART_EMPTY` (409),
@@ -273,6 +290,10 @@ Additional documented choices:
   `0`. Trivy `fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed` reported **0
   vulnerabilities** for `backend/pom.xml` and `frontend/package-lock.json`. The Postman check
   passed (`scripts checked 99 bad 0`, 94 requests, no long bearer/password values).
+- **Concurrency hardening verification:** 20/20 consecutive runs of
+  `Phase3ConcurrencyIntegrationTest` passed (5/5 tests per run, 100/100 executions; per-test counts
+  in item 17). The temporary read-then-write mutation made the last-unit test fail as recorded in
+  item 17; it was reverted and a clean rerun passed.
 - **Exit-criteria coverage:** integration tests on clean Flyway databases exercise COD cart → order
   `PROCESSING`, online order → fake gateway redirect → signed fake webhook → `PROCESSING`,
   abandoned online order expiry cancelling the order and releasing stock once, cross-customer
