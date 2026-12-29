@@ -2,7 +2,11 @@ package com.couzydrezz.order.dto;
 
 import java.util.List;
 
-/** Server-priced checkout summary from POST /checkout/preview. Money values are decimal strings. */
+/**
+ * Server-priced checkout summary from POST /checkout/preview. Money values are decimal strings.
+ * {@code warnings} lists only checkout-blocking issues (unavailable or insufficient-stock lines);
+ * LOW_STOCK is informational on each item's availability/availableQuantity.
+ */
 public record CheckoutPreviewResponse(
         List<PreviewItem> items,
         String subtotal,

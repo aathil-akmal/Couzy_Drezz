@@ -122,6 +122,28 @@ The prompt-vs-plan conflicts were reported in chat before implementation. The re
     resolved relative to the current directory or absolute, without modifying the real root `.env`.
     Tests: `Phase3PropertiesTest` (blank binding/defaults and trimmed explicit values) and the
     `PaymentGatewayConfigTest` dev-profile startup case.
+19. **Low-stock lines are informational, not blocking (bug fix).** `LOW_STOCK` means
+    `availableQuantity <= lowStockThreshold` and is shown to set expectations, not to block
+    checkout (plan Sections 7.5 and 10.2). `POST /api/v1/checkout/preview` now reports `LOW_STOCK`
+    only through each item's `availability`/`availableQuantity`; its `warnings` array contains
+    only checkout-blocking issues (`UNAVAILABLE`/`INSUFFICIENT_STOCK`). `CheckoutPage` decides
+    blocking from item availability via the shared `isBlockingAvailability` helper instead of any
+    warning string, renders a low-stock line as a neutral info note, and keeps **Place order** /
+    **Continue to payment** enabled; only `INSUFFICIENT_STOCK` and `UNAVAILABLE` lines show the
+    red alert with the **Review your bag** link and disable placement. `CartPage` and `CartDrawer`
+    use `cartHasBlockingLines` so `LOW_STOCK` shows an info note with **Proceed to checkout** /
+    **Checkout** enabled, while blocking lines keep explicit quantity-update/removal guidance.
+    Server placement still re-checks and reserves stock atomically, so a low-stock line checks
+    out normally. Earlier tests missed the bug because the backend preview test only asserted
+    `warnings != null` for a low-stock preview (never that the warning was non-blocking), frontend
+    checkout tests covered only `OK`/`warnings: []` and `UNAVAILABLE`/blocking-warning fixtures,
+    and cart tests never exercised `LOW_STOCK` or `INSUFFICIENT_STOCK`; the original bug arose
+    because a low-stock sentence in `warnings` was treated as blocking and styled red in
+    `CheckoutPage`. Tests added: backend `AddressAndCartIntegrationTest`
+    `low_stock_line_at_threshold_previews_without_blocking_warnings_and_places_order` (exactly
+    quantity 1, 5 available, threshold 5, preview plus COD order placement); frontend
+    `checkout.test.tsx` and `cart.test.tsx` low-stock info/enabled and
+    `INSUFFICIENT_STOCK`/`UNAVAILABLE` blocking cases.
 
 Additional documented choices:
 
@@ -247,8 +269,10 @@ Additional documented choices:
   adminOrders/adminOrder keys; cart mutations sync the header badge through `cartBadge.ts` and
   invalidate checkout previews; address mutations invalidate both addresses and checkout previews.
 - **Frontend states and accessibility.** Cart drawer/page show effective price and availability
-  warnings (`LOW_STOCK`, `INSUFFICIENT_STOCK`, `UNAVAILABLE`); checkout is blocked while any line
-  needs attention and unavailable lines require explicit removal. Address book has dependent
+  states (`LOW_STOCK`, `INSUFFICIENT_STOCK`, `UNAVAILABLE`). `LOW_STOCK` is an informational note
+  only; only `INSUFFICIENT_STOCK` and `UNAVAILABLE` lines block checkout and keep explicit
+  quantity-update/removal guidance. Checkout decisions use item availability, never warning
+  strings, and non-blocking warnings render as neutral info notes. Address book has dependent
   province/district selects, inline Zod validation and server field-error mapping. Checkout shows
   server-priced totals/warnings, COD or online choice, and per-payload idempotency keys. Online
   orders redirect to the fake gateway page, then the result page polls ("Confirming payment") every
@@ -287,12 +311,20 @@ Additional documented choices:
   `PayHereSignatureTest` (5) and `IdempotencyHasherTest` (1). Existing
   `AuthorizationMatrixIntegrationTest` (3), `MySqlMigrationIntegrationTest`, `OpenApiConformanceTest`
   and all Phase 0/1/2 tests pass.
+- **Low-stock checkout fix verification:** targeted backend run
+  `.\mvnw.cmd -B -ntp -Dtest="AddressAndCartIntegrationTest,OpenApiConformanceTest" test` passed
+  **9 tests, 0 failures, 0 errors** (`AddressAndCartIntegrationTest` 5 tests including the new
+  quantity-1/5-available/threshold-5 preview and COD placement test; `OpenApiConformanceTest` 4
+  tests); the full Testcontainers suite was not rerun in this session because Docker was not
+  running. Frontend full gates passed: `npm run lint`, `npm run format:check`,
+  `npm run typecheck`, `npm test -- --run` (**145 tests in 14 files**) and `npm run build`.
 - **Frontend:** `npm ci`, `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test`,
-  `npm run build` — **136 tests in 14 files, all passing**. New suites cover address book validation/
-  CRUD/defaults/server field errors, cart warnings/explicit removal/blocked checkout/drawer/guest
-  redirect, product add-to-bag guest round-trip and authenticated add + badge + drawer + stock
-  error, checkout server totals/idempotency replay/new key on cart change/COD placement/online fake
-  gateway success/declined-payment retry link/result polling/blocked preview/empty addresses, order
+  `npm run build` — **145 tests in 14 files, all passing**. New suites cover address book validation/
+  CRUD/defaults/server field errors, cart low-stock info/insufficient/unavailable blocking/explicit
+  removal/drawer/guest redirect, product add-to-bag guest round-trip and authenticated add + badge +
+  drawer + stock error, checkout server totals/idempotency replay/new key on cart change/COD
+  placement/online fake gateway success/declined-payment retry link/result polling/low-stock
+  info/insufficient+unavailable blocked preview/empty addresses, order
   history filter/empty, order confirmation/cancel/server error/hold countdown/retry redirect/paid
   online carry-over note/404, admin order queue defaults/filters/reset/empty/error and read-only
   detail/404, plus Phase 3 route guards and badge restore in `session.integration.test.tsx`. The

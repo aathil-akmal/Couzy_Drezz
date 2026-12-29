@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { CUSTOMER_SESSION } from '../../../test/fixtures/auth';
 import {
   TEST_CART_BLOCKED,
+  TEST_CART_INSUFFICIENT,
+  TEST_CART_LOW_STOCK,
   TEST_CART_ONE,
 } from '../../../test/fixtures/orders';
 import { server } from '../../../test/mocks/server';
@@ -80,6 +82,93 @@ describe('CartPage and bag drawer', () => {
     expect(
       await screen.findByRole('button', { name: 'Shopping bag (1 item)' }),
     ).toBeInTheDocument();
+  });
+
+  it('shows a low-stock info note on the bag page and keeps Proceed to checkout enabled', async () => {
+    mockAuthenticatedCart(TEST_CART_LOW_STOCK);
+    renderApp({ initialEntry: '/cart' });
+
+    expect(
+      await screen.findByRole('heading', { name: 'Your bag' }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText('Only 5 left in stock.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        'Remove or fix the highlighted lines before checkout.',
+      ),
+    ).toBeNull();
+    expect(
+      screen.getByRole('link', { name: 'Proceed to checkout' }),
+    ).toHaveAttribute('href', '/checkout');
+  });
+
+  it('blocks checkout on the bag page for insufficient-stock lines with explicit resolution guidance', async () => {
+    mockAuthenticatedCart(TEST_CART_INSUFFICIENT);
+    renderApp({ initialEntry: '/cart' });
+
+    expect(
+      await screen.findByText(
+        /Only 1 available for Linen Wrap Dress \(Blush \/ M\)\. Reduce the quantity or remove this line\./i,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Remove or fix the highlighted lines before checkout.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: 'Proceed to checkout' }),
+    ).toBeNull();
+    expect(
+      screen.getByText('Proceed to checkout', { selector: 'span' }),
+    ).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('shows a low-stock info note in the bag drawer with Checkout enabled', async () => {
+    const user = userEvent.setup();
+    mockAuthenticatedCart(TEST_CART_LOW_STOCK);
+    renderApp({ initialEntry: '/shop' });
+
+    const bagButton = await screen.findByRole('button', {
+      name: 'Shopping bag (1 item)',
+    });
+    await user.click(bagButton);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Your bag' });
+    expect(
+      within(dialog).getByText('Only 5 left in stock.'),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).queryByText(/some lines need attention before checkout/i),
+    ).toBeNull();
+    expect(
+      within(dialog).getByRole('link', { name: 'Checkout' }),
+    ).toHaveAttribute('href', '/checkout');
+  });
+
+  it('blocks checkout in the bag drawer for insufficient-stock lines', async () => {
+    const user = userEvent.setup();
+    mockAuthenticatedCart(TEST_CART_INSUFFICIENT);
+    renderApp({ initialEntry: '/shop' });
+
+    const bagButton = await screen.findByRole('button', {
+      name: 'Shopping bag (2 items)',
+    });
+    await user.click(bagButton);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Your bag' });
+    expect(
+      within(dialog).getByText(
+        'Only 1 available - reduce quantity in your bag.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/some lines need attention before checkout/i),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByRole('link', { name: 'Checkout' })).toBeNull();
+    expect(
+      within(dialog).getByText('Checkout', { selector: 'span' }),
+    ).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('opens the bag drawer from the header and disables checkout while lines need attention', async () => {

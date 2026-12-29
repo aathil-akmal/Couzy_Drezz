@@ -317,6 +317,48 @@ class AddressAndCartIntegrationTest extends AbstractPhase3IntegrationTest {
     }
 
     @Test
+    void low_stock_line_at_threshold_previews_without_blocking_warnings_and_places_order() throws Exception {
+        TestSupport.CustomerSession admin = adminSession();
+        VariantFixture fixture = createVariantFixture(admin.accessToken(), "4500.00", 5);
+        TestSupport.CustomerSession customer = registerCustomer(mockMvc, "low-stock-checkout");
+        String token = customer.accessToken();
+        long shippingId = createAddress(token, "Low Stock Buyer", "0771234567");
+
+        Integer threshold = jdbcTemplate.queryForObject(
+                "SELECT low_stock_threshold FROM inventory WHERE variant_id = ?",
+                Integer.class,
+                fixture.variantId());
+        assertThat(threshold).isEqualTo(5);
+
+        // Exactly at the low-stock threshold: quantity 1 with 5 units available and threshold 5.
+        JsonNode cart = addToCart(token, fixture.variantId(), 1);
+        JsonNode cartLine = cart.get("items").get(0);
+        assertThat(cartLine.get("quantity").asInt()).isEqualTo(1);
+        assertThat(cartLine.get("availableQuantity").asInt()).isEqualTo(5);
+        assertThat(cartLine.get("availability").asString()).isEqualTo("LOW_STOCK");
+
+        JsonNode preview = postJson(
+                token, "/api/v1/checkout/preview", body("shippingAddressId", shippingId));
+        JsonNode previewItem = preview.get("items").get(0);
+        assertThat(previewItem.get("quantity").asInt()).isEqualTo(1);
+        assertThat(previewItem.get("availableQuantity").asInt()).isEqualTo(5);
+        assertThat(previewItem.get("availability").asString()).isEqualTo("LOW_STOCK");
+        assertThat(preview.get("warnings")).isEmpty();
+        assertThat(preview.get("subtotal").asString()).isEqualTo("4500.00");
+        assertThat(preview.get("grandTotal").asString()).isEqualTo("4850.00");
+
+        // Low stock is informational only; checkout and order placement still succeed.
+        JsonNode order = placeOrder(token, "low-stock-key", shippingId, null, "COD");
+        assertThat(order.get("status").asString()).isEqualTo("PROCESSING");
+        assertThat(order.get("items")).hasSize(1);
+        assertThat(order.get("items").get(0).get("quantity").asInt()).isEqualTo(1);
+        assertThat(order.get("grandTotal").asString()).isEqualTo("4850.00");
+        assertThat(reservedForVariant(fixture.variantId())).isEqualTo(1);
+        assertThat(orderCountForUser(customer.userId())).isEqualTo(1);
+        assertThat(getJson(token, "/api/v1/cart").get("items")).isEmpty();
+    }
+
+    @Test
     void empty_cart_and_insufficient_stock_leave_no_order_payment_or_partial_reservation() throws Exception {
         TestSupport.CustomerSession admin = adminSession();
         String adminToken = admin.accessToken();

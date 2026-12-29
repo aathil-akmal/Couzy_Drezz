@@ -145,7 +145,10 @@ public class OrderService {
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
-    /** POST /checkout/preview: server-priced summary with warnings for every cart line. */
+    /**
+     * POST /checkout/preview: server-priced summary. Warnings are checkout-blocking issues only;
+     * LOW_STOCK is informational and is surfaced per item via availability/availableQuantity.
+     */
     @Transactional(readOnly = true)
     public CheckoutPreviewResponse preview(long userId, CheckoutPreviewRequest request) {
         requireOwnedAddress(userId, request.shippingAddressId(), "shipping");
@@ -182,8 +185,6 @@ public class OrderService {
             }
             if (AVAILABILITY_INSUFFICIENT_STOCK.equals(availability)) {
                 warnings.add("Only " + Math.max(available, 0) + " units of " + lineName + " are available.");
-            } else if (AVAILABILITY_LOW_STOCK.equals(availability)) {
-                warnings.add("Only " + Math.max(available, 0) + " left of " + lineName + ".");
             }
             items.add(new PreviewItem(
                     line.variantId(),

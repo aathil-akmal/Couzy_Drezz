@@ -8,7 +8,7 @@ import { Alert } from '../../../components/ui/Alert';
 import { messageForProblem, problemFromError } from '../../../lib/errors';
 import { useAddresses } from '../../account/hooks/useAddresses';
 import type { Address } from '../../account/model/types';
-import { useCartQuery } from '../../cart/hooks/useCart';
+import { isBlockingAvailability, useCartQuery } from '../../cart/hooks/useCart';
 import { ordersPath } from '../../orders/paths';
 import { useCheckoutPreview, usePlaceOrder } from '../hooks/useCheckout';
 import { newIdempotencyKey, type PlaceOrderInput } from '../model/types';
@@ -113,15 +113,18 @@ export function CheckoutPage() {
     }
   }, [payloadSignature]);
 
+  const hasBlockingLines =
+    preview.data?.items.some((item) =>
+      isBlockingAvailability(item.availability),
+    ) ?? false;
+  const hasInfoWarnings =
+    !hasBlockingLines &&
+    preview.data !== undefined &&
+    preview.data.warnings.length > 0;
   const blocking =
     preview.data === undefined ||
     preview.data.items.length === 0 ||
-    preview.data.warnings.length > 0 ||
-    preview.data.items.some(
-      (item) =>
-        item.availability === 'UNAVAILABLE' ||
-        item.availability === 'INSUFFICIENT_STOCK',
-    );
+    hasBlockingLines;
 
   const canPlace =
     effectiveShippingId !== null &&
@@ -421,7 +424,8 @@ export function CheckoutPage() {
                             {item.colorName} / {item.sizeLabel} x{' '}
                             {item.quantity}
                           </span>
-                          {item.availability === 'LOW_STOCK' ? (
+                          {item.availability === 'LOW_STOCK' &&
+                          !hasInfoWarnings ? (
                             <span className="block text-xs text-ink-muted">
                               Only {item.availableQuantity} left in stock.
                             </span>
@@ -444,19 +448,31 @@ export function CheckoutPage() {
                     ))}
                   </ul>
 
-                  {preview.data.warnings.length > 0 ? (
+                  {hasBlockingLines ? (
                     <Alert tone="error">
-                      <ul className="list-disc pl-4">
-                        {preview.data.warnings.map((warning) => (
-                          <li key={warning}>{warning}</li>
-                        ))}
-                      </ul>
+                      {preview.data.warnings.length > 0 ? (
+                        <ul className="list-disc pl-4">
+                          {preview.data.warnings.map((warning) => (
+                            <li key={warning}>{warning}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p>Some items need attention before checkout.</p>
+                      )}
                       <Link
                         to="/cart"
                         className="mt-2 inline-flex min-h-touch items-center font-medium underline underline-offset-4"
                       >
                         Review your bag
                       </Link>
+                    </Alert>
+                  ) : hasInfoWarnings ? (
+                    <Alert tone="info">
+                      <ul className="list-disc pl-4">
+                        {preview.data.warnings.map((warning) => (
+                          <li key={warning}>{warning}</li>
+                        ))}
+                      </ul>
                     </Alert>
                   ) : null}
 

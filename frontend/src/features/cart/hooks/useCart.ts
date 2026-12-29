@@ -9,7 +9,7 @@ import {
   updateCartItem,
 } from '../api/cart';
 import { setCartBadgeCount } from '../cartBadge';
-import type { CartResponse } from '../model/types';
+import type { CartAvailability, CartResponse } from '../model/types';
 
 export function useCartQuery(enabled = true) {
   const query = useQuery({
@@ -99,12 +99,17 @@ export function useClearCart() {
   });
 }
 
+export function isBlockingAvailability(
+  availability: CartAvailability,
+): boolean {
+  return (
+    availability === 'UNAVAILABLE' || availability === 'INSUFFICIENT_STOCK'
+  );
+}
+
 export function cartHasBlockingLines(cart: CartResponse | undefined): boolean {
   return (
-    cart?.items.some(
-      (item) =>
-        item.availability === 'UNAVAILABLE' ||
-        item.availability === 'INSUFFICIENT_STOCK',
-    ) ?? false
+    cart?.items.some((item) => isBlockingAvailability(item.availability)) ??
+    false
   );
 }

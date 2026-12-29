@@ -7,13 +7,18 @@ import { CUSTOMER_SESSION } from '../../../test/fixtures/auth';
 import {
   ONLINE_ORDER_NUMBER,
   ONLINE_PAYMENT_REFERENCE,
+  TEST_CART_INSUFFICIENT,
   TEST_CART_ITEM,
+  TEST_CART_LOW_STOCK,
   TEST_CART_ONE,
   TEST_COD_ORDER,
   TEST_ONLINE_ORDER_AWAITING,
   TEST_ONLINE_ORDER_FAILED,
   TEST_ONLINE_ORDER_PROCESSING,
   TEST_PREVIEW_BLOCKED,
+  TEST_PREVIEW_INSUFFICIENT,
+  TEST_PREVIEW_LOW_STOCK,
+  TEST_PREVIEW_LOW_STOCK_WARNING,
   TEST_PREVIEW_ONE,
 } from '../../../test/fixtures/orders';
 import { problemResponse } from '../../../test/mocks/handlers';
@@ -329,6 +334,91 @@ describe('CheckoutPage', () => {
     expect(
       screen.getByRole('link', { name: 'Review your bag' }),
     ).toHaveAttribute('href', '/cart');
+  });
+
+  it('treats low-stock lines as informational and keeps Place order and Continue to payment enabled', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.post('*/api/v1/auth/refresh', () =>
+        HttpResponse.json(CUSTOMER_SESSION),
+      ),
+      http.get('*/api/v1/cart', () => HttpResponse.json(TEST_CART_LOW_STOCK)),
+      http.post('*/api/v1/checkout/preview', () =>
+        HttpResponse.json(TEST_PREVIEW_LOW_STOCK),
+      ),
+    );
+    renderApp({ initialEntry: '/checkout' });
+
+    expect(
+      await screen.findByText('Only 5 left in stock.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Review your bag' })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Place order' })).toBeEnabled();
+
+    await user.click(
+      screen.getByRole('radio', { name: /online card payment/i }),
+    );
+    expect(
+      screen.getByRole('button', { name: 'Continue to payment' }),
+    ).toBeEnabled();
+  });
+
+  it('renders a low-stock warning as an info note rather than a blocking error', async () => {
+    server.use(
+      http.post('*/api/v1/auth/refresh', () =>
+        HttpResponse.json(CUSTOMER_SESSION),
+      ),
+      http.get('*/api/v1/cart', () => HttpResponse.json(TEST_CART_LOW_STOCK)),
+      http.post('*/api/v1/checkout/preview', () =>
+        HttpResponse.json(TEST_PREVIEW_LOW_STOCK_WARNING),
+      ),
+    );
+    renderApp({ initialEntry: '/checkout' });
+
+    const warning = await screen.findByText(
+      'Only 5 left of Linen Wrap Dress (Blush / S).',
+    );
+    expect(warning.closest('[role="status"]')).not.toBeNull();
+    expect(screen.queryByRole('link', { name: 'Review your bag' })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Place order' })).toBeEnabled();
+  });
+
+  it('blocks placement and online payment when a preview line has insufficient stock', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.post('*/api/v1/auth/refresh', () =>
+        HttpResponse.json(CUSTOMER_SESSION),
+      ),
+      http.get('*/api/v1/cart', () =>
+        HttpResponse.json(TEST_CART_INSUFFICIENT),
+      ),
+      http.post('*/api/v1/checkout/preview', () =>
+        HttpResponse.json(TEST_PREVIEW_INSUFFICIENT),
+      ),
+    );
+    renderApp({ initialEntry: '/checkout' });
+
+    expect(
+      await screen.findByText(
+        /Only 1 units of Linen Wrap Dress \(Blush \/ M\) are available\./i,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Only 1 available - update it in your bag.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Place order' })).toBeDisabled();
+    expect(
+      screen.getByRole('link', { name: 'Review your bag' }),
+    ).toHaveAttribute('href', '/cart');
+
+    await user.click(
+      screen.getByRole('radio', { name: /online card payment/i }),
+    );
+    expect(
+      screen.getByRole('button', { name: 'Continue to payment' }),
+    ).toBeDisabled();
   });
 
   it('asks for a shipping address when the address book is empty', async () => {

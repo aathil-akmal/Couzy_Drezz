@@ -981,7 +981,7 @@ schemas['CheckoutPreviewResponse'] = obj([
     ('discountTotal', string_prop(example='0.00')),
     ('grandTotal', string_prop()),
     ('currency', string_prop(example='LKR')),
-    ('warnings', arr(string_prop())),
+    ('warnings', arr(string_prop(), description='Checkout-blocking warnings for unavailable or insufficient-stock lines; LOW_STOCK is informational on item availability')),
 ], ['items', 'subtotal', 'shippingFee', 'taxTotal', 'discountTotal', 'grandTotal', 'currency', 'warnings'])
 
 schemas['PlaceOrderRequest'] = obj([
@@ -1227,7 +1227,7 @@ paths['/api/v1/account/addresses/{id}/set-default'] = OrderedDict([
 paths['/api/v1/checkout/preview'] = OrderedDict([
     ('post', p3_op('Checkout', 'Preview checkout totals with configured flat shipping and zero tax', 'previewCheckout',
         ['200', '400', '401', '404', '409'], 'CheckoutPreviewResponse', 'Server-priced checkout preview',
-        description='Re-prices cart lines from the database using the flat shipping fee and zero tax configured by the server. Address IDs must belong to the caller (404 otherwise).',
+        description='Re-prices cart lines from the database using the flat shipping fee and zero tax configured by the server. Address IDs must belong to the caller (404 otherwise). Items report OK, LOW_STOCK, INSUFFICIENT_STOCK or UNAVAILABLE; warnings lists only checkout-blocking issues, while LOW_STOCK is informational and never blocks placement.',
         request_body=json_body('CheckoutPreviewRequest'))),
 ])
 paths['/api/v1/account/orders'] = OrderedDict([

@@ -67,6 +67,23 @@ export const TEST_CART_ITEM = {
   availableQuantity: 2,
 };
 
+export const TEST_CART_LOW_STOCK_ITEM = {
+  ...TEST_CART_ITEM,
+  availability: 'LOW_STOCK' as const,
+  availableQuantity: 5,
+};
+
+export const TEST_CART_INSUFFICIENT_ITEM = {
+  ...TEST_CART_ITEM,
+  variantId: 2002,
+  variantSku: 'LWD-BLUSH-M',
+  sizeLabel: 'M',
+  quantity: 2,
+  lineTotal: '13000.00',
+  availability: 'INSUFFICIENT_STOCK' as const,
+  availableQuantity: 1,
+};
+
 export const TEST_CART_UNAVAILABLE_ITEM = {
   variantId: 2003,
   productId: 101,
@@ -90,6 +107,20 @@ export const TEST_CART_ONE: CartResponse = {
   totalQuantity: 1,
 };
 
+export const TEST_CART_LOW_STOCK: CartResponse = {
+  items: [TEST_CART_LOW_STOCK_ITEM],
+  subtotal: '6500.00',
+  currency: 'LKR',
+  totalQuantity: 1,
+};
+
+export const TEST_CART_INSUFFICIENT: CartResponse = {
+  items: [TEST_CART_INSUFFICIENT_ITEM],
+  subtotal: '13000.00',
+  currency: 'LKR',
+  totalQuantity: 2,
+};
+
 export const TEST_CART_BLOCKED: CartResponse = {
   items: [TEST_CART_ITEM, TEST_CART_UNAVAILABLE_ITEM],
   subtotal: '13000.00',
@@ -106,6 +137,25 @@ export const TEST_PREVIEW_ONE: CheckoutPreviewResponse = {
   grandTotal: '6850.00',
   currency: 'LKR',
   warnings: [],
+};
+
+export const TEST_PREVIEW_LOW_STOCK: CheckoutPreviewResponse = {
+  ...TEST_PREVIEW_ONE,
+  items: [TEST_CART_LOW_STOCK_ITEM],
+  warnings: [],
+};
+
+export const TEST_PREVIEW_LOW_STOCK_WARNING: CheckoutPreviewResponse = {
+  ...TEST_PREVIEW_LOW_STOCK,
+  warnings: ['Only 5 left of Linen Wrap Dress (Blush / S).'],
+};
+
+export const TEST_PREVIEW_INSUFFICIENT: CheckoutPreviewResponse = {
+  ...TEST_PREVIEW_ONE,
+  items: [TEST_CART_INSUFFICIENT_ITEM],
+  subtotal: '13000.00',
+  grandTotal: '13350.00',
+  warnings: ['Only 1 units of Linen Wrap Dress (Blush / M) are available.'],
 };
 
 export const TEST_PREVIEW_BLOCKED: CheckoutPreviewResponse = {

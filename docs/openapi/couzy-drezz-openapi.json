@@ -4542,7 +4542,7 @@
           "Checkout"
         ],
         "summary": "Preview checkout totals with configured flat shipping and zero tax",
-        "description": "Re-prices cart lines from the database using the flat shipping fee and zero tax configured by the server. Address IDs must belong to the caller (404 otherwise).",
+        "description": "Re-prices cart lines from the database using the flat shipping fee and zero tax configured by the server. Address IDs must belong to the caller (404 otherwise). Items report OK, LOW_STOCK, INSUFFICIENT_STOCK or UNAVAILABLE; warnings lists only checkout-blocking issues, while LOW_STOCK is informational and never blocks placement.",
         "operationId": "previewCheckout",
         "requestBody": {
           "required": true,
@@ -7564,7 +7564,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Checkout-blocking warnings for unavailable or insufficient-stock lines; LOW_STOCK is informational on item availability"
           }
         },
         "required": [

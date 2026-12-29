@@ -2,7 +2,7 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { Price } from '../../../components/common/Price';
-import { useCartQuery } from '../hooks/useCart';
+import { cartHasBlockingLines, useCartQuery } from '../hooks/useCart';
 
 interface CartDrawerProps {
   open: boolean;
@@ -50,12 +50,7 @@ export function CartDrawer({ open, onClose, returnFocusRef }: CartDrawerProps) {
   }
 
   const items = cart.data?.items ?? [];
-  const warnings =
-    cart.data?.items.filter(
-      (item) =>
-        item.availability === 'UNAVAILABLE' ||
-        item.availability === 'INSUFFICIENT_STOCK',
-    ) ?? [];
+  const blocking = cartHasBlockingLines(cart.data);
 
   return createPortal(
     <div
@@ -113,7 +108,7 @@ export function CartDrawer({ open, onClose, returnFocusRef }: CartDrawerProps) {
             </div>
           ) : (
             <div className="flex flex-col gap-4">
-              {warnings.length > 0 ? (
+              {blocking ? (
                 <div
                   role="alert"
                   className="rounded-soft border border-blush bg-blush/40 px-3 py-2 text-sm text-ink"
@@ -196,7 +191,7 @@ export function CartDrawer({ open, onClose, returnFocusRef }: CartDrawerProps) {
               >
                 View bag
               </Link>
-              {warnings.length === 0 ? (
+              {!blocking ? (
                 <Link
                   to="/checkout"
                   onClick={onClose}
