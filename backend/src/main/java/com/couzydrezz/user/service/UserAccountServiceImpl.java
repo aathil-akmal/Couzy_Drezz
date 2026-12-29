@@ -1,6 +1,7 @@
 package com.couzydrezz.user.service;
 
 import com.couzydrezz.common.exception.ApiException;
+import com.couzydrezz.user.api.AccountSummary;
 import com.couzydrezz.user.api.AdminBootstrapOutcome;
 import com.couzydrezz.user.api.UserAccountService;
 import com.couzydrezz.user.api.UserCredentials;
@@ -12,7 +13,10 @@ import com.couzydrezz.user.repository.UserRepository;
 import com.couzydrezz.user.repository.UserRoleRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -78,6 +82,49 @@ public class UserAccountServiceImpl implements UserAccountService {
     @Transactional(readOnly = true)
     public Optional<UserCredentials> findById(long userId) {
         return userRepository.findById(userId).map(this::toCredentials);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<AccountSummary> findAccountSummary(long userId) {
+        return userRepository.findById(userId).map(user -> new AccountSummary(
+                user.getId(), user.getEmail(), user.getFirstName(), user.getLastName(), user.getPhone()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, AccountSummary> findAccountSummaries(Collection<Long> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, AccountSummary> result = new LinkedHashMap<>();
+        for (UserEntity user : userRepository.findAllById(userIds)) {
+            result.put(
+                    user.getId(),
+                    new AccountSummary(
+                            user.getId(), user.getEmail(), user.getFirstName(), user.getLastName(), user.getPhone()));
+        }
+        return result;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Long> findUserIdsByEmailContaining(String query) {
+        if (query == null || query.isBlank()) {
+            return List.of();
+        }
+        String escaped = query.trim()
+                .replace("!", "!!")
+                .replace("%", "!%")
+                .replace("_", "!_");
+        return userRepository.findIdsByEmailPattern("%" + escaped + "%");
+    }
+
+    @Override
+    @Transactional
+    public boolean lockActiveUser(long userId) {
+        Optional<UserEntity> locked = userRepository.findByIdForUpdate(userId);
+        return locked.isPresent() && locked.get().isActive();
     }
 
     @Override

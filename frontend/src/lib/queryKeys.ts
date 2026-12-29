@@ -1,5 +1,6 @@
 export const queryKeys = {
   health: ['health'] as const,
+  paymentConfig: ['payments', 'config'] as const,
   accountProfile: ['account', 'profile'] as const,
   categories: ['catalog', 'categories'] as const,
   category: (slug: string) => ['catalog', 'categories', slug] as const,
@@ -14,4 +15,15 @@ export const queryKeys = {
   adminInventory: (params: object) => ['admin', 'inventory', params] as const,
   adminMovements: (variantId: number, page: number) =>
     ['admin', 'inventory', variantId, 'movements', page] as const,
+  cart: ['cart'] as const,
+  addresses: ['account', 'addresses'] as const,
+  checkoutPreview: (
+    shippingAddressId: number,
+    billingAddressId: number | null,
+  ) => ['checkout', 'preview', shippingAddressId, billingAddressId] as const,
+  checkoutPreviewAll: ['checkout', 'preview'] as const,
+  orders: (params: object) => ['account', 'orders', params] as const,
+  order: (orderNumber: string) => ['account', 'order', orderNumber] as const,
+  adminOrders: (params: object) => ['admin', 'orders', params] as const,
+  adminOrder: (orderNumber: string) => ['admin', 'order', orderNumber] as const,
 };

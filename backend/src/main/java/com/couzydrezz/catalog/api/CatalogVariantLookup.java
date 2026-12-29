@@ -14,4 +14,7 @@ public interface CatalogVariantLookup {
     List<Long> findVariantIdsMatching(String query);
 
     Map<Long, VariantSummary> findVariantSummaries(Collection<Long> variantIds);
+
+    /** Detailed pricing, labels, image and active flags for cart and checkout. */
+    Map<Long, VariantDetail> findVariantDetails(Collection<Long> variantIds);
 }

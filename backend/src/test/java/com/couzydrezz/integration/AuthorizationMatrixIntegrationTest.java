@@ -69,6 +69,7 @@ class AuthorizationMatrixIntegrationTest extends AbstractMySqlIntegrationTest {
         Expected notFound = new Expected(404, "RESOURCE_NOT_FOUND");
 
         addMapped(new MatrixCase("GET", "/api/v1/health", ok, ok, ok, false));
+        addMapped(new MatrixCase("GET", "/api/v1/payments/config", ok, ok, ok, false));
         // Public auth endpoints reached with an empty JSON body fail validation before any auth work.
         addMapped(new MatrixCase("POST", "/api/v1/auth/register", badRequest, badRequest, badRequest, true));
         addMapped(new MatrixCase("POST", "/api/v1/auth/login", badRequest, badRequest, badRequest, true));
@@ -165,13 +166,52 @@ class AuthorizationMatrixIntegrationTest extends AbstractMySqlIntegrationTest {
         addMapped(new MatrixCase("GET", "/api/v1/admin/inventory/{variantId}/movements",
                 "/api/v1/admin/inventory/999999/movements", unauthorized, forbidden, notFound, false));
 
+        // Phase 3 addresses, cart, checkout, orders, admin orders and payments (Sections 7.3-7.14).
+        Expected noContent = new Expected(204, null);
+        addMapped(new MatrixCase("GET", "/api/v1/account/addresses", unauthorized, ok, ok, false));
+        addMapped(new MatrixCase("POST", "/api/v1/account/addresses", unauthorized, badRequest, badRequest, true));
+        addMapped(new MatrixCase("GET", "/api/v1/account/addresses/{id}", "/api/v1/account/addresses/999",
+                unauthorized, notFound, notFound, false));
+        addMapped(new MatrixCase("PUT", "/api/v1/account/addresses/{id}", "/api/v1/account/addresses/999",
+                unauthorized, badRequest, badRequest, true));
+        addMapped(new MatrixCase("DELETE", "/api/v1/account/addresses/{id}", "/api/v1/account/addresses/999",
+                unauthorized, notFound, notFound, false));
+        addMapped(new MatrixCase("POST", "/api/v1/account/addresses/{id}/set-default",
+                "/api/v1/account/addresses/999/set-default", unauthorized, badRequest, badRequest, true));
+
+        addMapped(new MatrixCase("GET", "/api/v1/cart", unauthorized, ok, ok, false));
+        addMapped(new MatrixCase("POST", "/api/v1/cart/items", unauthorized, badRequest, badRequest, true));
+        addMapped(new MatrixCase("PATCH", "/api/v1/cart/items/{variantId}", "/api/v1/cart/items/999999",
+                unauthorized, badRequest, badRequest, true));
+        addMapped(new MatrixCase("DELETE", "/api/v1/cart/items/{variantId}", "/api/v1/cart/items/999999",
+                unauthorized, notFound, notFound, false));
+        addMapped(new MatrixCase("DELETE", "/api/v1/cart", unauthorized, noContent, noContent, false));
+
+        addMapped(new MatrixCase("POST", "/api/v1/checkout/preview", unauthorized, badRequest, badRequest, true));
+
+        addMapped(new MatrixCase("POST", "/api/v1/account/orders", unauthorized, badRequest, badRequest, true));
+        addMapped(new MatrixCase("GET", "/api/v1/account/orders", unauthorized, ok, ok, false));
+        addMapped(new MatrixCase("GET", "/api/v1/account/orders/{orderNumber}", "/api/v1/account/orders/CD-NOPE",
+                unauthorized, notFound, notFound, false));
+        addMapped(new MatrixCase("POST", "/api/v1/account/orders/{orderNumber}/payments",
+                "/api/v1/account/orders/CD-NOPE/payments", unauthorized, badRequest, badRequest, false));
+        addMapped(new MatrixCase("POST", "/api/v1/account/orders/{orderNumber}/cancel",
+                "/api/v1/account/orders/CD-NOPE/cancel", unauthorized, notFound, notFound, false));
+
+        addMapped(new MatrixCase("GET", "/api/v1/admin/orders", unauthorized, forbidden, ok, false));
+        addMapped(new MatrixCase("GET", "/api/v1/admin/orders/{orderNumber}", "/api/v1/admin/orders/CD-NOPE",
+                unauthorized, forbidden, notFound, false));
+
+        Expected invalidSignature = new Expected(400, "INVALID_SIGNATURE");
+        addMapped(new MatrixCase("POST", "/api/v1/webhooks/payments/{provider}", "/api/v1/webhooks/payments/fake",
+                invalidSignature, invalidSignature, invalidSignature, false));
+        addMapped(new MatrixCase("POST", "/api/v1/fake-gateway/checkout/{paymentReference}/simulate",
+                "/api/v1/fake-gateway/checkout/FAKE-NOPE/simulate", unauthorized, badRequest, badRequest, true));
+
         // Section 8.6 path-pattern rows not yet backed by controllers. Permitted
         // public paths and authenticated paths fall through to 404 RESOURCE_NOT_FOUND;
         // protected prefixes produce exact 401/403 before any routing.
-        addProbe(new MatrixCase("GET", "/api/v1/webhooks/payments/payhere", notFound, notFound, notFound, false));
-        addProbe(new MatrixCase("GET", "/api/v1/cart/items", unauthorized, notFound, notFound, false));
         addProbe(new MatrixCase("GET", "/api/v1/checkout/start", unauthorized, notFound, notFound, false));
-        addProbe(new MatrixCase("GET", "/api/v1/account/addresses/999", unauthorized, notFound, notFound, false));
         addProbe(new MatrixCase("GET", "/api/v1/admin/customers/999", unauthorized, forbidden, notFound, false));
         addProbe(new MatrixCase("GET", "/api/v1/unknown-route", unauthorized, forbidden, forbidden, false));
         addProbe(new MatrixCase("GET", "/actuator/health", unauthorized, forbidden, forbidden, false));

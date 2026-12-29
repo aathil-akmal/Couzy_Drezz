@@ -64,7 +64,8 @@ public class SecurityConfig {
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers(HttpMethod.GET, "/api/v1/health").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/health", "/api/v1/payments/config")
+                        .permitAll()
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/v1/products/**",
@@ -85,6 +86,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/account/**")
                         .hasAnyRole("CUSTOMER", "ADMIN")
                         .requestMatchers("/api/v1/cart/**", "/api/v1/checkout/**")
+                        .authenticated()
+                        .requestMatchers("/api/v1/fake-gateway/**")
                         .authenticated()
                         .requestMatchers("/api/v1/admin/**")
                         .hasRole("ADMIN")

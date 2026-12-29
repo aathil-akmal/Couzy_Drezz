@@ -4,9 +4,11 @@
  *
  *   node scripts/dev.mjs            starts MySQL (Docker Compose), backend, frontend
  *   node scripts/dev.mjs --skip-db  reuses an existing database (skips Compose)
+ *   node scripts/dev.mjs --env-file <path>
+ *                                   reads an alternate env file instead of root .env
  *
- * Reads the git-ignored root .env and passes it to the backend. Never prints
- * values, so credentials cannot leak into logs.
+ * Reads the git-ignored root .env (or --env-file) and passes it to the backend.
+ * Never prints values, so credentials cannot leak into logs.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -17,7 +19,29 @@ const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const backendDir = resolve(rootDir, 'backend');
 const frontendDir = resolve(rootDir, 'frontend');
 const isWindows = process.platform === 'win32';
-const skipDatabase = process.argv.includes('--skip-db');
+const args = process.argv.slice(2);
+const skipDatabase = args.includes('--skip-db');
+
+function optionValue(name) {
+  const prefix = `${name}=`;
+  const inline = args.find((arg) => arg.startsWith(prefix));
+  if (inline) {
+    const value = inline.slice(prefix.length);
+    if (!value) {
+      fail(`Missing path after ${name}.`);
+    }
+    return value;
+  }
+  const index = args.indexOf(name);
+  if (index >= 0) {
+    const value = args[index + 1];
+    if (!value || value.startsWith('--')) {
+      fail(`Missing path after ${name}.`);
+    }
+    return value;
+  }
+  return null;
+}
 
 function fail(message) {
   console.error(`\n[dev] ${message}`);
@@ -44,10 +68,15 @@ function parseEnvFile(path) {
   return values;
 }
 
-const envFilePath = resolve(rootDir, '.env');
+const envFileOption = optionValue('--env-file');
+const envFilePath = envFileOption
+  ? resolve(process.cwd(), envFileOption)
+  : resolve(rootDir, '.env');
 if (!existsSync(envFilePath)) {
   fail(
-    'Root .env not found. Copy .env.example to .env and fill in the database credentials first.',
+    envFileOption
+      ? `Environment file not found: ${envFilePath}.`
+      : 'Root .env not found. Copy .env.example to .env and fill in the database credentials first.',
   );
 }
 
@@ -61,7 +90,9 @@ const requiredVariables = [
 ];
 const missing = requiredVariables.filter((key) => !fileEnv[key]);
 if (missing.length > 0) {
-  fail(`Root .env is missing values for: ${missing.join(', ')}.`);
+  fail(
+    `${envFileOption ? 'Environment file' : 'Root .env'} is missing values for: ${missing.join(', ')}.`,
+  );
 }
 
 const backendPort = process.env.BACKEND_PORT || fileEnv.BACKEND_PORT || '8080';
@@ -98,7 +129,7 @@ if (!skipDatabase) {
     cwd: rootDir,
   });
 } else {
-  console.log('[dev] --skip-db: reusing the database configured in .env.');
+  console.log('[dev] --skip-db: reusing the configured database.');
 }
 
 function start(label, command, args, options) {

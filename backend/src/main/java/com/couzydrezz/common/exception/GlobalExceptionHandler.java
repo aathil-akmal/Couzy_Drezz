@@ -155,6 +155,19 @@ public class GlobalExceptionHandler {
         return respond(problem);
     }
 
+    @ExceptionHandler(org.springframework.web.bind.MissingRequestHeaderException.class)
+    ResponseEntity<ProblemDetail> handleMissingHeader(
+            org.springframework.web.bind.MissingRequestHeaderException exception, HttpServletRequest request) {
+        ProblemDetail problem = problem(
+                HttpStatus.BAD_REQUEST,
+                "VALIDATION_FAILED",
+                "Validation failed",
+                "One or more headers are invalid.",
+                request,
+                List.of(new FieldViolation(exception.getHeaderName(), "Header is required.")));
+        return respond(problem);
+    }
+
     @ExceptionHandler(org.springframework.web.multipart.support.MissingServletRequestPartException.class)
     ResponseEntity<ProblemDetail> handleMissingPart(
             org.springframework.web.multipart.support.MissingServletRequestPartException exception,

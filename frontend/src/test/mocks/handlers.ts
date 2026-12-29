@@ -18,10 +18,15 @@ import {
   TEST_PRODUCT_DETAIL,
   pageOf,
 } from '../fixtures/catalog';
+import { TEST_ADDRESSES, TEST_CART_EMPTY } from '../fixtures/orders';
 
 export const TEST_HEALTH = {
   status: 'UP',
   version: '0.1.0-SNAPSHOT',
+} as const;
+
+export const TEST_PAYMENT_CONFIG = {
+  fakeGatewayEnabled: true,
 } as const;
 
 export function problemResponse(
@@ -88,6 +93,9 @@ function categoryDetail(slug: string) {
 
 export const handlers = [
   http.get('*/api/v1/health', () => HttpResponse.json(TEST_HEALTH)),
+  http.get('*/api/v1/payments/config', () =>
+    HttpResponse.json(TEST_PAYMENT_CONFIG),
+  ),
   http.post('*/api/v1/auth/refresh', () =>
     problemResponse({
       code: 'INVALID_TOKEN',
@@ -101,6 +109,10 @@ export const handlers = [
     categoryDetail(String(params['slug'])),
   ),
   http.get('*/api/v1/catalog/filters', () => HttpResponse.json(TEST_FILTERS)),
+  http.get('*/api/v1/cart', () => HttpResponse.json(TEST_CART_EMPTY)),
+  http.get('*/api/v1/account/addresses', () =>
+    HttpResponse.json(TEST_ADDRESSES),
+  ),
   http.get('*/api/v1/products', () =>
     HttpResponse.json(pageOf(TEST_PRODUCT_CARDS)),
   ),

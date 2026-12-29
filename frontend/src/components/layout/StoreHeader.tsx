@@ -1,12 +1,15 @@
-import { useSyncExternalStore, useState, type FormEvent } from 'react';
+import { useRef, useSyncExternalStore, useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../features/auth/session/authContext';
 import { hasRole, ROLE_ADMIN } from '../../features/auth/model/types';
+import { loginPathWithReturnTo } from '../../features/auth/returnTo';
+import { CartDrawer } from '../../features/cart/components/CartDrawer';
 import {
   getCartBadgeCount,
   subscribeCartBadge,
 } from '../../features/cart/cartBadge';
+import { useCartQuery } from '../../features/cart/hooks/useCart';
 import { useCategories } from '../../features/catalog/hooks/useCatalog';
 
 const pillLinkClass =
@@ -20,7 +23,35 @@ const departmentClass = ({ isActive }: { isActive: boolean }) =>
     isActive ? 'bg-ink text-white' : 'text-ink hover:bg-white/80'
   }`;
 
-function CartPlaceholder() {
+function BagIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      className="size-5"
+    >
+      <path
+        d="M6 8h12l1 12H5L6 8Z"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path d="M9 8V6a3 3 0 0 1 6 0v2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function BagButton() {
+  const { status } = useAuth();
+  const navigate = useNavigate();
+  const authenticated = status === 'authenticated';
+  const [open, setOpen] = useState(false);
+  const bagButtonRef = useRef<HTMLButtonElement>(null);
+  // Fetching the server cart keeps the header badge in sync after sign-in,
+  // cart mutations and across tabs/pages.
+  useCartQuery(authenticated);
   const count = useSyncExternalStore(
     subscribeCartBadge,
     getCartBadgeCount,
@@ -28,41 +59,51 @@ function CartPlaceholder() {
   );
   const label =
     count > 0
-      ? `Shopping bag (${count} ${count === 1 ? 'item' : 'items'}), checkout arrives in Phase 3`
-      : 'Shopping bag, checkout arrives in Phase 3';
+      ? `Shopping bag (${count} ${count === 1 ? 'item' : 'items'})`
+      : 'Shopping bag, empty';
+  const className =
+    'relative inline-flex min-h-touch min-w-touch items-center justify-center rounded-pill border border-line bg-white/80 px-3 text-ink transition-colors hover:bg-white';
+
+  if (!authenticated) {
+    return (
+      <button
+        type="button"
+        aria-label={label}
+        onClick={() => navigate(loginPathWithReturnTo('/cart'))}
+        className={className}
+      >
+        <BagIcon />
+      </button>
+    );
+  }
 
   return (
-    <button
-      type="button"
-      disabled
-      aria-label={label}
-      title="Your bag arrives with checkout in Phase 3"
-      className="relative inline-flex min-h-touch min-w-touch items-center justify-center rounded-pill border border-line bg-white/80 px-3 text-ink disabled:cursor-not-allowed disabled:opacity-80"
-    >
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.7"
-        className="size-5"
+    <>
+      <button
+        ref={bagButtonRef}
+        type="button"
+        aria-label={label}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen(true)}
+        className={className}
       >
-        <path
-          d="M6 8h12l1 12H5L6 8Z"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <path d="M9 8V6a3 3 0 0 1 6 0v2" strokeLinecap="round" />
-      </svg>
-      {count > 0 ? (
-        <span
-          aria-hidden="true"
-          className="absolute -top-1 -right-1 inline-flex min-w-5 items-center justify-center rounded-pill bg-ink px-1 text-xs font-medium text-white"
-        >
-          {count}
-        </span>
-      ) : null}
-    </button>
+        <BagIcon />
+        {count > 0 ? (
+          <span
+            aria-hidden="true"
+            className="absolute -top-1 -right-1 inline-flex min-w-5 items-center justify-center rounded-pill bg-ink px-1 text-xs font-medium text-white"
+          >
+            {count}
+          </span>
+        ) : null}
+      </button>
+      <CartDrawer
+        open={open}
+        onClose={() => setOpen(false)}
+        returnFocusRef={bagButtonRef}
+      />
+    </>
   );
 }
 
@@ -125,7 +166,7 @@ function AccountNavigation() {
 
 /**
  * Storefront header: category-tree department links, product search,
- * session-aware account actions and an unwired cart placeholder.
+ * session-aware account actions and the server-backed shopping bag drawer.
  */
 export function StoreHeader() {
   const navigate = useNavigate();
@@ -187,7 +228,7 @@ export function StoreHeader() {
           </form>
 
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-            <CartPlaceholder />
+            <BagButton />
             <AccountNavigation />
           </div>
         </div>

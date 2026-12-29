@@ -1,10 +1,14 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Price } from '../../../components/common/Price';
 import { EmptyState, ErrorState } from '../../../components/common/States';
 import { StoreFooter } from '../../../components/layout/StoreFooter';
 import { StoreHeader } from '../../../components/layout/StoreHeader';
-import { problemFromError } from '../../../lib/errors';
+import { Alert } from '../../../components/ui/Alert';
+import { messageForProblem, problemFromError } from '../../../lib/errors';
+import { useAuth } from '../../auth/session/authContext';
+import { loginPathWithReturnTo } from '../../auth/returnTo';
+import { useAddCartItem } from '../../cart/hooks/useCart';
 import { useProduct } from '../hooks/useCatalog';
 import type {
   ProductColorOption,
@@ -108,9 +112,15 @@ export function ProductDetailPage() {
 }
 
 function ProductDetail({ product }: { product: ProductDetailResponse }) {
+  const { status } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const addItem = useAddCartItem();
   const [selectedColorId, setSelectedColorId] = useState<number | null>(null);
   const [selectedSizeId, setSelectedSizeId] = useState<number | null>(null);
   const [activeImageId, setActiveImageId] = useState<number | null>(null);
+  const [addedMessage, setAddedMessage] = useState<string | null>(null);
+  const [addError, setAddError] = useState<string | null>(null);
 
   const colors = product.colors;
   const selectedColor =
@@ -129,6 +139,14 @@ function ProductDetail({ product }: { product: ProductDetailResponse }) {
     setSelectedColorId(color.productColorId);
     setSelectedSizeId(null);
     setActiveImageId(null);
+    setAddedMessage(null);
+    setAddError(null);
+  };
+
+  const chooseSize = (sizeId: number) => {
+    setSelectedSizeId(sizeId);
+    setAddedMessage(null);
+    setAddError(null);
   };
 
   let availability: string | null = null;
@@ -141,6 +159,45 @@ function ProductDetail({ product }: { product: ProductDetailResponse }) {
       availability = 'In stock';
     }
   }
+
+  const canAdd = selectedSize !== null && selectedSize.inStock;
+  const addNote = !selectedSize
+    ? 'Select a colour and size to add this piece to your bag.'
+    : !selectedSize.inStock
+      ? 'This size is out of stock.'
+      : 'Prices and stock are confirmed by the store when you add to your bag.';
+
+  const onAddToBag = () => {
+    if (!selectedSize || !selectedSize.inStock || addItem.isPending) {
+      return;
+    }
+    setAddedMessage(null);
+    setAddError(null);
+    if (status !== 'authenticated') {
+      navigate(loginPathWithReturnTo(`${location.pathname}${location.search}`));
+      return;
+    }
+    addItem.mutate(
+      { variantId: selectedSize.variantId, quantity: 1 },
+      {
+        onSuccess: (cart) => {
+          setAddedMessage(
+            `${product.name} (${selectedColor?.name ?? 'Default'} / ${selectedSize.label}) was added to your bag. Bag now has ${cart.totalQuantity} ${
+              cart.totalQuantity === 1 ? 'item' : 'items'
+            }.`,
+          );
+        },
+        onError: (error) => {
+          setAddError(
+            messageForProblem(
+              problemFromError(error),
+              'We could not add this piece to your bag. Please try again.',
+            ),
+          );
+        },
+      },
+    );
+  };
 
   return (
     <div className="flex flex-col gap-5">
@@ -268,7 +325,7 @@ function ProductDetail({ product }: { product: ProductDetailResponse }) {
                 {selectedColor ? (
                   <span className="font-normal text-ink-muted">
                     {' '}
-                    · {selectedColor.name}
+                    — {selectedColor.name}
                   </span>
                 ) : null}
               </legend>
@@ -313,7 +370,7 @@ function ProductDetail({ product }: { product: ProductDetailResponse }) {
                       type="button"
                       disabled={!size.inStock}
                       aria-pressed={selected}
-                      onClick={() => setSelectedSizeId(size.sizeId)}
+                      onClick={() => chooseSize(size.sizeId)}
                       className={`inline-flex min-h-touch min-w-touch items-center justify-center rounded-pill border px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:border-line disabled:bg-offwhite disabled:text-ink-subtle ${
                         selected
                           ? 'border-ink bg-ink text-white'
@@ -360,19 +417,31 @@ function ProductDetail({ product }: { product: ProductDetailResponse }) {
           <div className="sticky bottom-4 z-10 flex flex-col gap-2 rounded-soft border border-line bg-white/95 p-4 shadow-sm md:static md:bg-transparent md:p-0 md:shadow-none">
             <button
               type="button"
-              disabled
+              onClick={onAddToBag}
+              disabled={!canAdd || addItem.isPending}
               aria-describedby="add-to-bag-note"
               className="inline-flex min-h-touch w-full items-center justify-center rounded-pill border border-ink bg-ink px-6 text-base font-medium text-white disabled:cursor-not-allowed disabled:opacity-60 md:w-auto"
             >
-              Add to bag
+              {addItem.isPending ? 'Adding to bag…' : 'Add to bag'}
             </button>
             <p
               id="add-to-bag-note"
               className="text-xs leading-relaxed text-ink-muted"
             >
-              Online checkout arrives in Phase 3. Browse colours, sizes and
-              availability for now.
+              {addNote}
             </p>
+            {addedMessage ? (
+              <Alert tone="success">
+                {addedMessage}{' '}
+                <Link
+                  to="/cart"
+                  className="font-medium underline underline-offset-4"
+                >
+                  View bag
+                </Link>
+              </Alert>
+            ) : null}
+            {addError ? <Alert tone="error">{addError}</Alert> : null}
           </div>
 
           <div className="border-t border-line pt-5">

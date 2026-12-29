@@ -13,6 +13,9 @@ describe('sanitizeReturnTo', () => {
     '/admin',
     '/cart',
     '/checkout/summary?step=2',
+    '/checkout/result?order=CD-20261228-ABCD1234',
+    '/fake-gateway?order=CD-20261228-ABCD1234&payment=FAKE-1',
+    '/product/linen-wrap-dress',
     '/',
   ])('keeps allowlisted internal path %s', (value) => {
     expect(sanitizeReturnTo(value)).toBe(value);
@@ -62,6 +65,8 @@ describe('sanitizeReturnTo', () => {
     expect(isProtectedPath('/admin')).toBe(true);
     expect(isProtectedPath('/cart')).toBe(true);
     expect(isProtectedPath('/checkout/summary')).toBe(true);
+    expect(isProtectedPath('/fake-gateway')).toBe(true);
+    expect(isProtectedPath('/product/linen-wrap-dress')).toBe(false);
     expect(isProtectedPath('/login')).toBe(false);
     expect(isProtectedPath('/')).toBe(false);
   });

@@ -68,6 +68,28 @@ app:
     provider: ${STORAGE_PROVIDER:local}
     local-dir: ${STORAGE_LOCAL_PATH:./uploads}
     cdn-base-url: ${CDN_BASE_URL:}
+  orders:
+    # Flat shipping fee and zero tax (Section 10.6). Empty env values fall back
+    # to defaults inside OrderProperties so the checked-in .env keeps working.
+    shipping-fee: ${FLAT_SHIPPING_FEE:350.00}
+    currency: ${APP_CURRENCY:LKR}
+    stock-reservation-minutes: ${STOCK_RESERVATION_MINUTES:}
+    expiry-job-interval-ms: ${EXPIRY_JOB_INTERVAL_MS:60000}
+    expiry-job-initial-delay-ms: ${EXPIRY_JOB_INITIAL_DELAY_MS:60000}
+  payments:
+    # Phase 3 selects the fake adapter for PAYMENT_PROVIDER=fake. When the local
+    # .env still carries PAYMENT_PROVIDER=payhere with blank credentials, the
+    # payment configuration intentionally falls back to the fake adapter so the
+    # fake gateway flow remains runnable without editing .env (see phase-3 notes).
+    provider: ${PAYMENT_PROVIDER:fake}
+    fake-merchant-id: ${PAYMENT_FAKE_MERCHANT_ID:1220000}
+    fake-merchant-secret: ${PAYMENT_FAKE_MERCHANT_SECRET:fake-local-merchant-secret}
+    payhere-merchant-id: ${PAYHERE_MERCHANT_ID:}
+    payhere-merchant-secret: ${PAYHERE_MERCHANT_SECRET:}
+    notify-url: ${PAYMENT_NOTIFY_URL:}
+    return-url: ${PAYMENT_RETURN_URL:}
+    cancel-url: ${PAYMENT_CANCEL_URL:}
+    web-base-url: ${WEB_BASE_URL:http://localhost:5173}
   auth:
     issuer: ${JWT_ISSUER:couzy-drezz-api}
     audience: ${JWT_AUDIENCE:couzy-drezz-web}

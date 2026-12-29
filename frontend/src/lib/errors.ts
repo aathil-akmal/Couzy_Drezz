@@ -101,6 +101,31 @@ export function messageForProblem(
       return 'The image is larger than the 5 MB limit.';
     case 'UNSUPPORTED_MEDIA_TYPE':
       return 'Only JPEG, PNG or WebP images are accepted.';
+    case 'INSUFFICIENT_STOCK':
+      return problem.detail ?? 'There is not enough stock for this item.';
+    case 'CART_EMPTY':
+      return 'Your bag is empty. Add a piece before checking out.';
+    case 'IDEMPOTENCY_KEY_REUSED':
+      return (
+        problem.detail ??
+        'This checkout attempt was already used with different details. Please review your bag and try again.'
+      );
+    case 'INVALID_STATE_TRANSITION':
+      return problem.detail ?? 'This order can no longer be changed.';
+    case 'ORDER_NOT_PAYABLE':
+      return (
+        problem.detail ??
+        'This order can no longer be paid online. Place a new order instead.'
+      );
+    case 'TOO_MANY_OPEN_COD_ORDERS':
+      return (
+        problem.detail ??
+        'You can have at most three open cash-on-delivery orders at a time.'
+      );
+    case 'PAYMENT_PROVIDER_ERROR':
+      return 'The payment provider could not start your payment. Please try again.';
+    case 'INVALID_SIGNATURE':
+      return 'The payment notification could not be verified.';
     default:
       return problem.detail ?? fallback;
   }

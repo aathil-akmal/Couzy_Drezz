@@ -1,4 +1,11 @@
-const ALLOWED_PREFIXES = ['/account', '/admin', '/cart', '/checkout'];
+const PROTECTED_PREFIXES = [
+  '/account',
+  '/admin',
+  '/cart',
+  '/checkout',
+  '/fake-gateway',
+];
+const RETURN_TO_PREFIXES = [...PROTECTED_PREFIXES, '/product'];
 const INTERNAL_ORIGIN = 'https://couzy.internal';
 
 /**
@@ -45,7 +52,7 @@ export function sanitizeReturnTo(
   const { pathname } = url;
   const allowed =
     pathname === '/' ||
-    ALLOWED_PREFIXES.some(
+    RETURN_TO_PREFIXES.some(
       (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
     );
   if (!allowed) {
@@ -56,7 +63,7 @@ export function sanitizeReturnTo(
 }
 
 export function isProtectedPath(pathname: string): boolean {
-  return ALLOWED_PREFIXES.some(
+  return PROTECTED_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
 }
