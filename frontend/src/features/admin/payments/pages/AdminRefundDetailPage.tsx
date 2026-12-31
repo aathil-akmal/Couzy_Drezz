@@ -19,6 +19,7 @@ import {
   type OrderStatus,
 } from '../../../orders/model/types';
 import { OrderStatusBadge } from '../../../orders/components/OrderStatusBadge';
+import { FakeGatewayControlsPanel } from '../components/FakeGatewayControlsPanel';
 import { RefundFlags } from '../components/RefundFlags';
 import { RefundStatusBadge } from '../components/RefundStatusBadge';
 import {
@@ -197,6 +198,13 @@ export function AdminRefundDetailPage() {
           </p>
         )}
       </section>
+
+      <FakeGatewayControlsPanel
+        provider={data.payment.provider}
+        providerReference={
+          data.payment.providerReference ?? refund.paymentProviderReference
+        }
+      />
 
       <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
         <section

@@ -159,8 +159,8 @@ The Testcontainers tests (`CouzyDrezzApplicationTests`, `MySqlMigrationIntegrati
 catalogue/inventory/upload and Phase 3/4A address/cart/order/payment/refund/fulfilment/concurrency
 integration tests, the data-driven authorization matrix and the others in
 `backend/src/test/java/com/couzydrezz/integration`) run when Docker is available and are skipped
-automatically without Docker. They must pass in CI. The Phase 4A suite currently covers 198 backend
-tests in 52 test classes and 163 frontend tests in 15 files; see
+automatically without Docker. They must pass in CI. The Phase 4A suite currently covers 199 backend
+tests in 52 test classes and 167 frontend tests in 15 files; see
 [`docs/phase-notes/phase-4a.md`](docs/phase-notes/phase-4a.md) for the breakdown, security-scan
 equivalents, carry-overs and the manual Windows Command Prompt + browser demonstration script.
 

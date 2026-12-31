@@ -12,6 +12,7 @@ import {
   type OrderStatus,
 } from '../../../orders/model/types';
 import { OrderStatusBadge } from '../../../orders/components/OrderStatusBadge';
+import { FakeGatewayControlsPanel } from '../components/FakeGatewayControlsPanel';
 import { RefundDialog } from '../components/RefundDialog';
 import { RefundFlags } from '../components/RefundFlags';
 import { RefundStatusBadge } from '../components/RefundStatusBadge';
@@ -195,6 +196,11 @@ export function AdminPaymentDetailPage() {
           </p>
         )}
       </section>
+
+      <FakeGatewayControlsPanel
+        provider={data.provider}
+        providerReference={data.providerReference}
+      />
 
       <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
         <section

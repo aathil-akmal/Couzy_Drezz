@@ -233,7 +233,14 @@ Additional documented choices:
   the payment row and the unique idempotency key.
 - **Fake gateway admin controls.** `FakeGatewayController` adds the refund outcome/confirm and
   payment status endpoints; `FakeGatewayService` validates that the referenced fake payment exists.
-  These endpoints exist only when the fake adapter is active and require `ADMIN`.
+  These endpoints exist only when the fake adapter is active and require `ADMIN`. The admin payment
+  and refund detail pages render a dev-only **Fake gateway controls** panel
+  (`FakeGatewayControlsPanel`, `api/fakeGatewayControls.ts`) only while `GET /api/v1/payments/config`
+  reports `fakeGatewayEnabled=true` and the payment is a `FAKE` payment with a provider reference;
+  otherwise the panel is absent. Its native buttons (keyboard accessible, busy/disabled while a
+  request is in flight) script the next refund outcome (`ACCEPTED`, `CONFIRMED`, `REJECTED`,
+  `TIMEOUT`), confirm an accepted refund, or script the next payment status (`PAID`, `FAILED`,
+  `CANCELLED`, `PENDING`), with success and error alerts and no business-logic changes.
 - **Frontend structure.**
   - New `features/admin/payments` (`model/types.ts`, `api/adminPayments.ts`,
     `hooks/useAdminPayments.ts`, `components/RefundDialog.tsx`, `RefundStatusBadge.tsx`,
@@ -269,7 +276,10 @@ Additional documented choices:
 
 - **Backend:** `.\mvnw.cmd -B -ntp clean verify` (JDK 21, Docker Desktop + MySQL 8 Testcontainers) —
   **198 tests in 52 test classes, 0 failures, 0 errors, 0 skipped; BUILD SUCCESS** (Phase 3 baseline
-  was 136 tests in 40 classes). Phase 4A additions:
+  was 136 tests in 40 classes). After extending `FakeGatewayDisabledIntegrationTest` to cover every
+  fake-gateway control endpoint for an admin under a non-fake provider, a full
+  `.\mvnw.cmd -B -ntp test` run passed **199 tests in 52 test classes, 0 failures, 0 errors,
+  0 skipped; BUILD SUCCESS**. Phase 4A additions:
   - Integration: `AdminFulfilmentIntegrationTest` (6: ship converts reservation to SALE, COD deliver
     requires `codCollected` and marks the payment PAID, offline COD refund; ship blocked when the
     reservation was released; admin cancel of unpaid online/COD orders with history/audit/outbox;
@@ -298,13 +308,16 @@ Additional documented choices:
     the Testcontainers database and left other PAID rows. The test now creates and queries its own
     settled payment by reference and asserts structural invariants on the filtered list.
 - **Frontend:** `npm run lint`, `npm run format:check`, `npm run typecheck`,
-  `npm test -- --run` (**163 tests in 15 files, all passing**) and `npm run build` (successful with
+  `npm test -- --run` (**167 tests in 15 files, all passing**) and `npm run build` (successful with
   the existing non-fatal Vite chunk-size warning). New/updated suites cover admin order action panel
   visibility per state, ship/deliver/COD confirmation/cancel/refused-COD dialogs and inline
   `409` errors; admin payments list filters, badges, empty/error states, payment detail sections,
   refund dialog Idempotency-Key reuse on retry and rotation on reopen, COD offline note requirement,
-  refunds list filters and refund detail confirm/cancel/flagged/409 states; customer paid online
-  cancellation wording, refund pending/refunded states, shipped/tracking/delivered states.
+  refunds list filters and refund detail confirm/cancel/flagged/409 states; the **Fake gateway
+  controls** panel rendering only when `fakeGatewayEnabled=true` (absent when false), each button
+  calling the right fake-gateway endpoint/body, keyboard activation, success/error alerts and refund
+  detail targeting; customer paid online cancellation wording, refund pending/refunded states,
+  shipped/tracking/delivered states.
 - **Concurrency and mutation evidence:** `Phase4ConcurrencyIntegrationTest` (4 tests: simultaneous
   refund requests start exactly one refund; concurrent ship vs cancel has one winner with correct
   stock; duplicate refund confirmation applies once; concurrent shipments of two orders for the
@@ -458,49 +471,52 @@ a Sri Lankan address in `/account/addresses`. Confirm the admin navigation now i
    enter `Customer requested cancellation` and confirm. The order becomes **Cancelled**, a refund
    with origin `Admin` starts and reaches `Processing`; opening `/admin/payments` shows the
    **Refund pending** badge and opening `/admin/refunds` shows the refund. Confirm it from the
-   refund detail (or, before cancelling, use the browser-console fake control in step 5 to script
-   `CONFIRMED` so the refund settles immediately as `Completed`/`Refunded`).
+   refund detail (or, before cancelling, open the payment detail page and use the **Fake gateway
+   controls** panel → **Next refund: CONFIRMED** so the refund settles immediately as
+   `Completed`/`Refunded`).
 5. **Refund rejection, flagging and admin retry with a fresh key (browser only).** Place and pay for
-   another online order (leave it `PROCESSING`). In the admin window open the browser Developer Tools
-   console (F12, Console) while on <http://localhost:5173> and script the next fake refund outcome to
-   `REJECTED`. Replace the placeholders with the local admin bootstrap email/password from `.env` and
-   the target payment reference shown on the admin payment detail page (the password stays local;
-   do not paste real production secrets into any file or log):
-
-   ```javascript
-   const login = await fetch('/api/v1/auth/login', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({email: '<BOOTSTRAP_ADMIN_EMAIL>', password: '<BOOTSTRAP_ADMIN_PASSWORD>'})}).then(r => r.json());
-   await fetch('/api/v1/fake-gateway/refunds/<PAYMENT_REFERENCE>/outcome', {method: 'POST', headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + login.accessToken}, body: JSON.stringify({outcome: 'REJECTED'})});
-   ```
-
-   In the admin UI refresh `/admin/payments` and open the payment; click **Refund payment**, enter a
-   reason, and submit. The gateway rejection is applied in the same request: the dialog closes, the
-   page notice reads `Refund #<id> requested - current status: Failed.`, and the payment refreshes
-   back to **Paid** with the refund listed as **Failed** (provider status `REJECTED`; no money left
-   the customer). Click **Refund payment** again: the newly opened dialog generates a new
-   `Idempotency-Key` (the previous request key was not reused), submit a reason, and a second refund
-   is created in `Processing` because the one-shot rejection script was consumed by the first
-   attempt; the notice now reads `... current status: Processing.` and the payment shows **Refund
-   pending**. Open the new refund from the payment's **Refunds** list and click **Confirm refund** to
-   reach **Completed** / payment **Refunded**. Optional timeout flag demo: repeat the console step
-   with `{"outcome":"TIMEOUT"}`, request a refund, and confirm the refund stays **Processing** with
-   provider status `TIMEOUT`, the payment remains **Refund pending**, and both `/admin/payments` and
-   `/admin/refunds` show the **Flagged** badge; `Confirm refund` (after checking the gateway) or the
-   refund follow-up job completes it. Optional follow-up confirmation demo: request a refund with
-   the default `ACCEPTED` outcome (refund **Processing**, payment **Refund pending**), then run
-   `await fetch('/api/v1/fake-gateway/refunds/<PAYMENT_REFERENCE>/confirm', {method: 'POST', headers: {Authorization: 'Bearer ' + login.accessToken}});`
-   in the console and wait for the refund follow-up job (shortened interval) to mark the refund
-   **Completed** and the payment **Refunded**.
-6. **Stuck and refund-pending visibility and filters.** With a pending online payment left unpaid
-   at the fake gateway for over five minutes (or after shortening the threshold wait in tests),
-   open `/admin/payments`: the row shows **Stuck**; tick **Stuck only** and click **Apply filters**,
-   and confirm only aged pending payments (or `REFUND_PENDING` payments older than 24 hours) remain.
-   Tick **Refund pending only** and apply to confirm only `REFUND_PENDING` rows remain (the
-   `refund-pending` query alias is covered by the backend tests). Try the search box with a
-   provider reference, an order-number fragment and `%` (must not match everything), plus status,
-   provider and date filters; open a payment to see the linked order
-   summary, payment attempts, processed webhook event timeline (with sanitised payload), refunds and
-   action state. On `/admin/refunds` try status/mode/date filters and open a refund to see its
-   payment/order links and audit history.
+   another online order (leave it `PROCESSING`). In the admin window open `/admin/payments`, open
+   that payment, and find the **Fake gateway controls** panel (rendered only while
+   `GET /api/v1/payments/config` reports `fakeGatewayEnabled=true` for a `FAKE` payment with a
+   provider reference; it is absent for real providers and COD payments). Under **Next refund
+   outcome** click **Next refund: REJECTED** and wait for the success notice `Next refund outcome
+   REJECTED for <PAYMENT_REFERENCE>: Refund outcome scripted.` (network errors show an error alert in
+   the same panel). Now click **Refund payment**, enter a reason, and submit. The gateway rejection
+   is applied in the same request: the dialog closes, the page notice reads `Refund #<id> requested -
+   current status: Failed.`, and the payment refreshes back to **Paid** with the refund listed as
+   **Failed** (provider status `REJECTED`; no money left the customer). Click **Refund payment**
+   again: the newly opened dialog generates a new `Idempotency-Key` (the previous request key was
+   not reused), submit a reason, and a second refund is created in `Processing` because the one-shot
+   rejection script was consumed by the first attempt; the notice now reads `... current status:
+   Processing.` and the payment shows **Refund pending**. Open the new refund from the payment's
+   **Refunds** list and click **Confirm refund** to reach **Completed** / payment **Refunded**.
+   Optional timeout flag demo: open a paid payment, click **Next refund: TIMEOUT** in the panel, then
+   request a refund and confirm the refund stays **Processing** with provider status `TIMEOUT`, the
+   payment remains **Refund pending**, and both `/admin/payments` and `/admin/refunds` show the
+   **Flagged** badge; `Confirm refund` (after checking the gateway) or the refund follow-up job
+   completes it. The same **Fake gateway controls** panel is also on each refund detail page and
+   targets that refund's payment reference. Optional follow-up confirmation demo: request a refund
+   with the default `ACCEPTED` outcome (refund **Processing**, payment **Refund pending**), then
+   click **Confirm accepted refund** in the panel (success notice `Confirm accepted refund for
+   <PAYMENT_REFERENCE>: Refund marked REFUNDED at fake gateway.`) and wait for the refund follow-up
+   job (shortened interval) to mark the refund **Completed** and the payment **Refunded**.
+6. **Stuck and refund-pending visibility, filters and the pending sweep.** With a pending online
+   payment left unpaid at the fake gateway for over five minutes (or after shortening the threshold
+   wait in tests), open `/admin/payments`: the row shows **Stuck**; tick **Stuck only** and click
+   **Apply filters**, and confirm only aged pending payments (or `REFUND_PENDING` payments older
+   than 24 hours) remain. Tick **Refund pending only** and apply to confirm only `REFUND_PENDING`
+   rows remain (the `refund-pending` query alias is covered by the backend tests). Try the search
+   box with a provider reference, an order-number fragment and `%` (must not match everything), plus
+   status, provider and date filters; open a payment to see the linked order summary, payment
+   attempts, processed webhook event timeline (with sanitised payload), refunds and action state.
+   On `/admin/refunds` try status/mode/date filters and open a refund to see its payment/order links
+   and audit history. To drive the pending sweep from the UI: place a new online order, leave it
+   unpaid at `/fake-gateway`, open its payment on `/admin/payments`, and under **Next payment status
+   (pending sweep)** click **Next payment status: PAID** (choose `FAILED`, `CANCELLED` or `PENDING`
+   for the other retrieval outcomes). Once the payment is at least five minutes old and the
+   pending-payment sweep runs (`PENDING_SWEEP_INTERVAL_MS` shortened in step 0), confirm the payment
+   becomes **Paid**, the order moves to **Processing**, and a new `pending-payment-sweep` row exists
+   in `job_runs`.
 7. **Late success after expiry starts a SYSTEM refund.** Set `STOCK_RESERVATION_MINUTES=2` before
    starting (or use an order near expiry), place an online order, reach `/fake-gateway` but do not
    choose an outcome; wait for the reservation-expiry job to cancel the order and release stock
@@ -510,8 +526,9 @@ a Sri Lankan address in `/account/addresses`. Confirm the admin navigation now i
    order `CANCELLED`, records `LATE_SUCCESS_REFUND_REQUIRED`, and automatically creates and
    processes a `SYSTEM` refund (origin `System`, no requesting user, key `SYS-<paymentId>-LATE_SUCCESS`).
    Confirm in `/admin/payments` / `/admin/refunds` that the payment shows **Refund pending** and a
-   System refund exists; open it and confirm (or let the follow-up job settle it) so the payment
-   reaches **Refunded**. The customer order detail shows the cancelled/refund explanation.
+   System refund exists; open it and confirm (or use **Confirm accepted refund** in the **Fake
+   gateway controls** panel and let the follow-up job settle it) so the payment reaches **Refunded**.
+   The customer order detail shows the cancelled/refund explanation.
 8. **Refused COD at the door and guest/customer admin guards.** Ship a COD order as in step 1, then
    use **Record refused COD** on the shipped COD order, give a reason and confirm: the order becomes
    **Cancelled** while the goods return to stock once with a `RETURN` movement (`on_hand + qty`),

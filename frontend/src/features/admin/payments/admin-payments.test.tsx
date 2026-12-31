@@ -526,3 +526,245 @@ describe('AdminRefundDetailPage', () => {
     ).toBeInTheDocument();
   });
 });
+
+describe('FakeGatewayControlsPanel', () => {
+  it('renders only when fakeGatewayEnabled is true on payment and refund detail pages', async () => {
+    mockAdmin();
+    server.use(
+      http.get('*/api/v1/admin/payments/:id', () =>
+        HttpResponse.json(TEST_ADMIN_PAYMENT_DETAIL_PAID),
+      ),
+      http.get('*/api/v1/admin/refunds/:id', () =>
+        HttpResponse.json(TEST_ADMIN_REFUND_DETAIL),
+      ),
+    );
+    const paymentView = renderApp({ initialEntry: '/admin/payments/502' });
+    expect(
+      await screen.findByRole('heading', { name: 'Fake gateway controls' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Next refund: ACCEPTED' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Confirm accepted refund' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Next payment status: PAID' }),
+    ).toBeInTheDocument();
+    paymentView.unmount();
+
+    let configRequests = 0;
+    server.use(
+      http.get('*/api/v1/payments/config', () => {
+        configRequests += 1;
+        return HttpResponse.json({ fakeGatewayEnabled: false });
+      }),
+    );
+    const disabledPayment = renderApp({ initialEntry: '/admin/payments/502' });
+    expect(
+      await screen.findByRole('heading', { name: 'Payment #502' }),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(configRequests).toBe(1);
+    });
+    expect(
+      screen.queryByRole('heading', { name: 'Fake gateway controls' }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Next refund: ACCEPTED' }),
+    ).toBeNull();
+    disabledPayment.unmount();
+
+    const disabledRefund = renderApp({ initialEntry: '/admin/refunds/801' });
+    expect(
+      await screen.findByRole('heading', { name: 'Refund #801' }),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(configRequests).toBe(2);
+    });
+    expect(
+      screen.queryByRole('heading', { name: 'Fake gateway controls' }),
+    ).toBeNull();
+    disabledRefund.unmount();
+  });
+
+  it('calls the matching fake-gateway endpoint for every control button and supports keyboard activation', async () => {
+    const user = userEvent.setup();
+    mockAdmin();
+    const reference = TEST_ADMIN_PAYMENT_DETAIL_PAID.providerReference ?? '';
+    const calls: string[] = [];
+    server.use(
+      http.get('*/api/v1/admin/payments/:id', () =>
+        HttpResponse.json(TEST_ADMIN_PAYMENT_DETAIL_PAID),
+      ),
+      http.post(
+        '*/api/v1/fake-gateway/refunds/:paymentReference/outcome',
+        async ({ request, params }) => {
+          const body = (await request.json()) as { outcome: string };
+          calls.push(
+            `refund-outcome:${String(params['paymentReference'])}:${body.outcome}`,
+          );
+          return HttpResponse.json({
+            paymentReference: String(params['paymentReference']),
+            outcome: body.outcome,
+            message: 'Refund outcome scripted.',
+          });
+        },
+      ),
+      http.post(
+        '*/api/v1/fake-gateway/refunds/:paymentReference/confirm',
+        ({ params }) => {
+          calls.push(`refund-confirm:${String(params['paymentReference'])}`);
+          return HttpResponse.json({
+            paymentReference: String(params['paymentReference']),
+            outcome: 'CONFIRMED',
+            message: 'Refund marked REFUNDED at fake gateway.',
+          });
+        },
+      ),
+      http.post(
+        '*/api/v1/fake-gateway/payments/:paymentReference/status',
+        async ({ request, params }) => {
+          const body = (await request.json()) as { outcome: string };
+          calls.push(
+            `payment-status:${String(params['paymentReference'])}:${body.outcome}`,
+          );
+          return HttpResponse.json({
+            paymentReference: String(params['paymentReference']),
+            outcome: body.outcome,
+            message: 'Payment status scripted.',
+          });
+        },
+      ),
+    );
+    renderApp({ initialEntry: '/admin/payments/502' });
+    await screen.findByRole('heading', { name: 'Fake gateway controls' });
+
+    for (const outcome of ['ACCEPTED', 'CONFIRMED', 'REJECTED', 'TIMEOUT']) {
+      await user.click(
+        screen.getByRole('button', { name: `Next refund: ${outcome}` }),
+      );
+      expect(
+        await screen.findByText(
+          `Next refund outcome ${outcome} for ${reference}: Refund outcome scripted.`,
+        ),
+      ).toBeInTheDocument();
+    }
+
+    // Keyboard activation of a control button invokes the same endpoint.
+    const rejectButton = screen.getByRole('button', {
+      name: 'Next refund: REJECTED',
+    });
+    rejectButton.focus();
+    await user.keyboard('{Enter}');
+    expect(
+      await screen.findByText(
+        `Next refund outcome REJECTED for ${reference}: Refund outcome scripted.`,
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Confirm accepted refund' }),
+    );
+    expect(
+      await screen.findByText(
+        `Confirm accepted refund for ${reference}: Refund marked REFUNDED at fake gateway.`,
+      ),
+    ).toBeInTheDocument();
+
+    for (const outcome of ['PAID', 'FAILED', 'CANCELLED', 'PENDING']) {
+      await user.click(
+        screen.getByRole('button', { name: `Next payment status: ${outcome}` }),
+      );
+      expect(
+        await screen.findByText(
+          `Next payment status ${outcome} for ${reference}: Payment status scripted.`,
+        ),
+      ).toBeInTheDocument();
+    }
+
+    expect(calls).toEqual([
+      `refund-outcome:${reference}:ACCEPTED`,
+      `refund-outcome:${reference}:CONFIRMED`,
+      `refund-outcome:${reference}:REJECTED`,
+      `refund-outcome:${reference}:TIMEOUT`,
+      `refund-outcome:${reference}:REJECTED`,
+      `refund-confirm:${reference}`,
+      `payment-status:${reference}:PAID`,
+      `payment-status:${reference}:FAILED`,
+      `payment-status:${reference}:CANCELLED`,
+      `payment-status:${reference}:PENDING`,
+    ]);
+  });
+
+  it('shows a clear error state when a control call fails', async () => {
+    const user = userEvent.setup();
+    mockAdmin();
+    server.use(
+      http.get('*/api/v1/admin/payments/:id', () =>
+        HttpResponse.json(TEST_ADMIN_PAYMENT_DETAIL_PAID),
+      ),
+      http.post('*/api/v1/fake-gateway/refunds/:paymentReference/outcome', () =>
+        problemResponse({
+          code: 'INTERNAL_ERROR',
+          status: 500,
+          title: 'Internal error',
+          detail: 'Fake gateway control failed in the test.',
+        }),
+      ),
+    );
+    renderApp({ initialEntry: '/admin/payments/502' });
+    await screen.findByRole('heading', { name: 'Fake gateway controls' });
+
+    const button = screen.getByRole('button', {
+      name: 'Next refund: REJECTED',
+    });
+    await user.click(button);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Fake gateway control failed in the test.',
+    );
+    expect(button).toBeEnabled();
+    expect(
+      screen.queryByText(/Refund outcome scripted/),
+    ).not.toBeInTheDocument();
+  });
+
+  it('renders on the refund detail page and targets the refund payment reference', async () => {
+    const user = userEvent.setup();
+    mockAdmin();
+    const reference = TEST_ADMIN_REFUND_DETAIL.payment.providerReference ?? '';
+    const calls: string[] = [];
+    server.use(
+      http.get('*/api/v1/admin/refunds/:id', () =>
+        HttpResponse.json(TEST_FLAGGED_REFUND_DETAIL),
+      ),
+      http.post(
+        '*/api/v1/fake-gateway/refunds/:paymentReference/outcome',
+        async ({ request, params }) => {
+          const body = (await request.json()) as { outcome: string };
+          calls.push(`${String(params['paymentReference'])}:${body.outcome}`);
+          return HttpResponse.json({
+            paymentReference: String(params['paymentReference']),
+            outcome: body.outcome,
+            message: 'Refund outcome scripted.',
+          });
+        },
+      ),
+    );
+    renderApp({ initialEntry: '/admin/refunds/802' });
+
+    expect(
+      await screen.findByRole('heading', { name: 'Fake gateway controls' }),
+    ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole('button', { name: 'Next refund: TIMEOUT' }),
+    );
+    expect(
+      await screen.findByText(
+        `Next refund outcome TIMEOUT for ${reference}: Refund outcome scripted.`,
+      ),
+    ).toBeInTheDocument();
+    expect(calls).toEqual([`${reference}:TIMEOUT`]);
+  });
+});
