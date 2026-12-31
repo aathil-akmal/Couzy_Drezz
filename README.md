@@ -4,16 +4,18 @@ Considered clothing, softly made. Couzy Drezz is a React single-page storefront 
 modular-monolith API backed by MySQL 8. Architecture source of truth:
 [`docs/Couzy-Drezz-Architecture-Plan-v1.2.pdf`](docs/Couzy-Drezz-Architecture-Plan-v1.2.pdf).
 
-**Current phase: Phase 3 — Cart, checkout and orders.** On top of Phase 1 identity and Phase 2
-catalogue/inventory, the repository now has the `V6` order schema, customer address books with
-Sri Lankan validation and defaults, a server-recalculated cart and cart drawer, checkout preview
-and idempotent order placement, atomic stock reservation/release, COD and online payment flows
-(fake gateway adapter plus a signed webhook pipeline, with `payments`/`payment_events` tables), the
-single-instance `@Scheduled` reservation-expiry job (`job_runs`), customer order history/detail
-with timeline, cancellation and payment retry, a read-only admin order queue/detail, and updated
-OpenAPI/Postman artifacts. Phase 3 scope only: there is no real PayHere adapter, no refunds
-table/flow, no admin ship/deliver/cancel actions and no order e-mail/outbox writes; those and
-reviews are carried to later phases (see
+**Current phase: Phase 4A — Admin fulfilment, refunds and payment administration (fake gateway).**
+On top of Phase 1 identity, Phase 2 catalogue/inventory and Phase 3 checkout/orders, Phase 4A adds
+the `V7` refunds schema, admin ship/deliver/cancel fulfilment with reservation-to-SALE conversion,
+COD collection and refused-COD returns, the refund lifecycle and admin refund endpoints, admin
+payment monitoring/queries, the `PendingPaymentSweepJob` and `RefundFollowUpJob` scheduled jobs,
+automatic SYSTEM refunds for late payment success, and order notification outbox rows (written,
+not delivered). The fake `PaymentGateway` adapter is extended with `refund` and `fetchStatus`;
+customers now see shipped/delivered/refund states, and admins get order action panels plus
+`/admin/payments` and `/admin/refunds`, with updated OpenAPI/Postman artifacts. Phase 4A scope
+only: the real PayHere adapter, retrieval/refund API clients, form-post checkout and sandbox
+checks are Phase 4B, SMTP delivery is Phase 5, and there are no reviews yet (see
+[`docs/phase-notes/phase-4a.md`](docs/phase-notes/phase-4a.md); Phase 3 notes remain in
 [`docs/phase-notes/phase-3.md`](docs/phase-notes/phase-3.md)).
 
 ## Repository layout
@@ -67,18 +69,21 @@ the bag, manage addresses at `/account/addresses`, check out at `/checkout` (COD
 the local fake gateway at `/fake-gateway`), and follow orders at `/account/orders` with
 confirmation, timeline, cancellation and payment retry; the result page polls `/checkout/result`.
 The separate admin workspace at `/admin` (ADMIN accounts only) provides Products, Categories,
-Colours & sizes, Inventory and a read-only Orders queue/detail (`/admin/orders`). Uploaded product
-images are written under `STORAGE_LOCAL_PATH` (default `./uploads/`, git-ignored) by the local-disk
-adapter. Online payments use the fake adapter only in Phase 3 (`PAYMENT_PROVIDER=fake`; a local `dev`/`test`
-`.env` with `PAYMENT_PROVIDER=payhere` and blank merchant credentials falls back to fake with a
-warning). The `/fake-gateway` page and simulate endpoint exist only while the effective adapter is
-fake (`GET /api/v1/payments/config` exposes the non-secret `fakeGatewayEnabled` flag). Under the
-`prod` profile startup fails for `PAYMENT_PROVIDER=fake`, missing PayHere credentials or the
-default fake merchant secret; the real PayHere adapter remains a Phase 4 carry-over.
+Colours & sizes, Inventory, Orders (queue, detail and Ship/Deliver/Cancel action panel),
+Payments (`/admin/payments` monitoring list/detail with stuck and refund-pending flags, webhook
+timeline, refunds and the refund action) and Refunds (`/admin/refunds` records with list/detail,
+confirm and cancel actions). Uploaded product images are written under `STORAGE_LOCAL_PATH`
+(default `./uploads/`, git-ignored) by the local-disk adapter. Online payments and refunds use the
+fake adapter only in Phase 4A (`PAYMENT_PROVIDER=fake`; a local `dev`/`test` `.env` with
+`PAYMENT_PROVIDER=payhere` and blank merchant credentials falls back to fake with a warning). The
+`/fake-gateway` page and simulator controls exist only while the effective adapter is fake
+(`GET /api/v1/payments/config` exposes the non-secret `fakeGatewayEnabled` flag). Under the `prod`
+profile startup fails for `PAYMENT_PROVIDER=fake`, missing PayHere credentials or the default fake
+merchant secret; the real PayHere adapter remains a Phase 4B carry-over.
 
 Stop the apps with `Ctrl+C`; MySQL keeps its named volume (`couzy_drezz_mysql_data`) between runs.
 Stop it with `docker compose down`, or reset the database with `docker compose down -v`. A clean
-run applies Flyway `V1`–`V6` and seeds only reference data (7 colours, 13 sizes and the top-level
+run applies Flyway `V1`–`V7` and seeds only reference data (7 colours, 13 sizes and the top-level
 departments); there are no sample products.
 
 If a database is already running and you only want the two apps, use
@@ -112,16 +117,17 @@ curl http://localhost:8080/api/v1/catalog/filters
 curl "http://localhost:8080/api/v1/products?sort=featured&pageSize=4"
 ```
 
-To inspect Flyway and the Phase 3 schema:
+To inspect Flyway and the Phase 4A schema:
 
 ```bash
 docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot couzy_drezz -e "SELECT version, description, success FROM flyway_schema_history; SHOW TABLES;"'
 ```
 
-Expect `V1`–`V6` applied and the Phase 2/3 tables: `categories`, `products`, `colors`, `sizes`,
+Expect `V1`–`V7` applied and the Phase 2/3/4A tables: `categories`, `products`, `colors`, `sizes`,
 `product_colors`, `product_variants`, `product_images`, `inventory`, `inventory_movements`,
 `addresses`, `carts`, `cart_items`, `orders`, `order_items`, `order_addresses`,
-`order_status_history`, `payments`, `payment_events` and `job_runs`.
+`order_status_history`, `payments`, `payment_events`, `refunds`, `notification_outbox`,
+`security_audit_log` and `job_runs`.
 Only health, the public catalogue/category/media endpoints, auth flows and the signed payment
 webhook (`POST /api/v1/webhooks/payments/{provider}`) are public on the application port; cart,
 checkout, fake-gateway simulation and account/order endpoints require an authenticated customer,
@@ -150,12 +156,12 @@ cd frontend && npm ci && npm run lint && npm run typecheck && npm test && npm ru
 ```
 
 The Testcontainers tests (`CouzyDrezzApplicationTests`, `MySqlMigrationIntegrationTest`, the
-catalogue/inventory/upload and Phase 3 address/cart/order/payment/concurrency integration tests,
-the data-driven authorization matrix and the others in
+catalogue/inventory/upload and Phase 3/4A address/cart/order/payment/refund/fulfilment/concurrency
+integration tests, the data-driven authorization matrix and the others in
 `backend/src/test/java/com/couzydrezz/integration`) run when Docker is available and are skipped
-automatically without Docker. They must pass in CI. The Phase 3 suite currently covers 136 backend
-tests in 40 test classes and 136 frontend tests in 14 files; see
-[`docs/phase-notes/phase-3.md`](docs/phase-notes/phase-3.md) for the breakdown, security-scan
+automatically without Docker. They must pass in CI. The Phase 4A suite currently covers 198 backend
+tests in 52 test classes and 163 frontend tests in 15 files; see
+[`docs/phase-notes/phase-4a.md`](docs/phase-notes/phase-4a.md) for the breakdown, security-scan
 equivalents, carry-overs and the manual Windows Command Prompt + browser demonstration script.
 
 ## Configuration and secrets
@@ -185,23 +191,27 @@ equivalents, carry-overs and the manual Windows Command Prompt + browser demonst
 - Actuator `health` is served on a separate management port (`management.server.port`, default
   `8090`) bound to `127.0.0.1` (`management.server.address` in `application.yml`), so readiness
   probes do not require exposing `/actuator` on the main application port.
-- Phase 3 payments use the fake adapter only: `PAYMENT_PROVIDER=fake`,
+- Phase 4A payments and refunds use the fake adapter only: `PAYMENT_PROVIDER=fake`,
   `PAYMENT_FAKE_MERCHANT_ID=1220000`, `PAYMENT_FAKE_MERCHANT_SECRET=fake-local-merchant-secret`
   (non-secret local defaults), `STOCK_RESERVATION_MINUTES=30`, `FLAT_SHIPPING_FEE=350.00`,
   `APP_CURRENCY=LKR`, `PAYMENT_NOTIFY_URL`, `PAYMENT_RETURN_URL`, `PAYMENT_CANCEL_URL`,
-  `EXPIRY_JOB_INTERVAL_MS=60000` and `EXPIRY_JOB_INITIAL_DELAY_MS=60000`. All are documented in
-  `.env.example` and `backend/.env.example`; no real PayHere credentials are used in Phase 3.
-  Under `prod`, startup fails for `PAYMENT_PROVIDER=fake`, missing PayHere credentials, or the
-  default fake merchant secret; the fake adapter is restricted to `dev`/`test`.
+  `EXPIRY_JOB_INTERVAL_MS=60000`, `EXPIRY_JOB_INITIAL_DELAY_MS=60000`,
+  `PENDING_SWEEP_INTERVAL_MS=300000`, `PENDING_SWEEP_INITIAL_DELAY_MS=300000`,
+  `REFUND_FOLLOW_UP_INTERVAL_MS=1800000` and `REFUND_FOLLOW_UP_INITIAL_DELAY_MS=1800000`. All are
+  documented in `.env.example` and `backend/.env.example`; no real PayHere credentials are used in
+  Phase 4A. Under `prod`, startup fails for `PAYMENT_PROVIDER=fake`, missing PayHere credentials,
+  or the default fake merchant secret; the fake adapter is restricted to `dev`/`test`.
 - Flyway migrations: `V1__baseline.sql`, `V2`/`V3` identity and outbox (Phase 1),
   `V4__catalog_and_inventory.sql` (Phase 2 tables, constraints, indexes, FULLTEXT),
-  `V5__catalog_reference_data.sql` (reference-only colours, sizes and departments) and
+  `V5__catalog_reference_data.sql` (reference-only colours, sizes and departments),
   `V6__cart_checkout_orders_and_payments.sql` (Phase 3 addresses, cart, orders, payments,
-  `job_runs` and the deferred `inventory_movements.order_id` FK).
-- Phase 3 conflict/deferral notes (fake gateway and payments scope, paid-order cancellation rules,
-  late-success refund marker instead of a refunds table, read-only admin orders, `job_runs`, local
-  `.env` fake fallback, retry idempotency hashing, Sri Lankan address rules) are recorded in
-  `docs/phase-notes/phase-3.md`. Phase 2 notes remain in `docs/phase-notes/phase-2.md`.
+  `job_runs` and the deferred `inventory_movements.order_id` FK) and
+  `V7__refunds.sql` (Phase 4A refunds with the tightened SYSTEM actor check).
+- Phase 4A conflict/deviation notes (deferred real PayHere adapter, rejected API refund returning
+  to PAID, timeout staying REFUND_PENDING, full Section 7.15 refund surface, refused-COD exception,
+  low-stock digest deferral, SYSTEM refund keys, outbox no-secrets rule), Phase 4B/5/6 carry-overs
+  and local verification are recorded in `docs/phase-notes/phase-4a.md`; Phase 3 and Phase 2 notes
+  remain in `docs/phase-notes/phase-3.md` and `docs/phase-notes/phase-2.md`.
 
 ## Documentation
 
@@ -216,12 +226,15 @@ equivalents, carry-overs and the manual Windows Command Prompt + browser demonst
 - [`docs/phase-notes/phase-3.md`](docs/phase-notes/phase-3.md) — Phase 3 conflicts/deviations,
   implementation notes, test counts, Phase 4/6 carry-overs, retention additions and the Windows
   Command Prompt + browser demonstration script
+- [`docs/phase-notes/phase-4a.md`](docs/phase-notes/phase-4a.md) — Phase 4A conflicts/deviations,
+  Section 9.6 SYSTEM refund notes, outbox notes, verification, Phase 4B/5/6 carry-overs and the
+  Windows Command Prompt + browser demonstration script
 - [`docs/openapi/couzy-drezz-openapi.json`](docs/openapi/couzy-drezz-openapi.json) — OpenAPI 3.1
-  contract (47 paths, 66 operations, 74 schemas), regenerated by `scripts/gen_openapi.py`
+  contract (61 paths, 80 operations, 90 schemas), regenerated by `scripts/gen_openapi.py`
 - [`docs/postman/Couzy-Drezz.postman_collection.json`](docs/postman/Couzy-Drezz.postman_collection.json)
-  — Postman collection (94 requests: Authentication, Account, Addresses, Cart, Checkout and Orders,
-  Admin Orders, Payment webhooks, Catalogue, Inventory, Health), regenerated by
-  `scripts/gen_postman.py` and validated by `scripts/check_postman.js`
+  — Postman collection (119 requests: Authentication, Account, Addresses, Cart, Checkout and Orders,
+  Admin Orders, Admin Fulfilment, Admin Payments, Refunds, Payment webhooks, Catalogue, Inventory,
+  Health), regenerated by `scripts/gen_postman.py` and validated by `scripts/check_postman.js`
 - [`docs/Couzy-Drezz-Architecture-Plan-v1.2.pdf`](docs/Couzy-Drezz-Architecture-Plan-v1.2.pdf) —
   approved plan
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — branch workflow and manual branch-protection checklist
