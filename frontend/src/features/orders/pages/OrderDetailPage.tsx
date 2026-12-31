@@ -149,10 +149,13 @@ export function OrderDetailPage() {
   const isOnlineAwaiting =
     data.status === 'AWAITING_PAYMENT' && data.paymentMethod === 'ONLINE';
   const canCancel =
-    data.status === 'AWAITING_PAYMENT' ||
-    (data.status === 'PROCESSING' && data.paymentMethod === 'COD');
+    data.status === 'AWAITING_PAYMENT' || data.status === 'PROCESSING';
   const paidOnlineProcessing =
     data.status === 'PROCESSING' && data.paymentMethod === 'ONLINE';
+  const cancellingPaidOnline =
+    data.paymentMethod === 'ONLINE' && data.payment?.status === 'PAID';
+  const refundPending = data.payment?.status === 'REFUND_PENDING';
+  const refunded = data.payment?.status === 'REFUNDED';
 
   const onRetryPayment = () => {
     if (!orderNumber) {
@@ -190,7 +193,9 @@ export function OrderDetailPage() {
           setCancelOpen(false);
           setReason('');
           setNotice(
-            'Your order has been cancelled and reserved stock released.',
+            cancellingPaidOnline
+              ? 'Your order has been cancelled, reserved stock released and a full refund is being processed.'
+              : 'Your order has been cancelled and reserved stock released.',
           );
         },
         onError: (error) =>
@@ -299,11 +304,33 @@ export function OrderDetailPage() {
         </section>
       ) : null}
 
+      {data.status === 'SHIPPED' ? (
+        <Alert tone="info">
+          Your order has shipped
+          {data.carrier ? ` with ${data.carrier}` : ''}
+          {data.trackingNumber ? ` (tracking ${data.trackingNumber})` : ''}.
+          Tracking details are below.
+        </Alert>
+      ) : null}
+      {data.status === 'DELIVERED' ? (
+        <Alert tone="success">
+          Delivered
+          {data.deliveredAt ? ` on ${formatDateTime(data.deliveredAt)}` : ''}.
+          Thank you for shopping with Couzy Drezz.
+        </Alert>
+      ) : null}
+
       {data.cancelledAt ? (
         <Alert tone="info">
           Cancelled {formatDateTime(data.cancelledAt)}
           {data.cancellationReason ? ` - ${data.cancellationReason}` : ''}. Any
           reserved stock has been released.
+          {refundPending
+            ? ' A full refund is being processed to your original payment method.'
+            : null}
+          {refunded
+            ? ` Your payment has been refunded in full${data.payment?.refundedAt ? ` on ${formatDateTime(data.payment.refundedAt)}` : ''}.`
+            : null}
         </Alert>
       ) : null}
 
@@ -452,6 +479,12 @@ export function OrderDetailPage() {
                   <dd>{formatDateTime(data.payment.paidAt)}</dd>
                 </div>
               ) : null}
+              {data.payment.refundedAt ? (
+                <div className="flex justify-between gap-3">
+                  <dt className="text-ink-muted">Refunded</dt>
+                  <dd>{formatDateTime(data.payment.refundedAt)}</dd>
+                </div>
+              ) : null}
             </dl>
           ) : (
             <p className="text-sm text-ink-muted">No payment recorded yet.</p>
@@ -462,10 +495,31 @@ export function OrderDetailPage() {
               cash when your order is delivered.
             </p>
           ) : null}
+          {refundPending ? (
+            <p className="text-sm text-ink-muted">
+              Refund pending: a full refund of{' '}
+              <Price
+                amount={data.payment?.amount ?? data.grandTotal}
+                currency={data.currency}
+              />{' '}
+              is being processed to your original payment method. You will see
+              the refunded status here once it completes.
+            </p>
+          ) : null}
+          {refunded ? (
+            <p className="text-sm text-ink-muted">
+              This payment has been refunded in full
+              {data.payment?.refundedAt
+                ? ` on ${formatDateTime(data.payment.refundedAt)}`
+                : ''}
+              .
+            </p>
+          ) : null}
           {paidOnlineProcessing ? (
             <p className="text-sm text-ink-muted">
-              This order is paid and being prepared. Cancellation after payment
-              is handled by customer care during the current phase.
+              This order is paid and being prepared. You can cancel it before it
+              ships and a full refund will be started automatically to your
+              original payment method.
             </p>
           ) : null}
         </section>
@@ -579,7 +633,9 @@ export function OrderDetailPage() {
               <p className="text-sm text-ink-muted">
                 {data.status === 'AWAITING_PAYMENT'
                   ? 'You can cancel before paying. Reserved stock will be released.'
-                  : 'You can cancel before the order ships. Reserved stock will be released.'}
+                  : cancellingPaidOnline
+                    ? 'You can cancel before the order ships. Reserved stock will be released and a full refund will be started to your original payment method.'
+                    : 'You can cancel before the order ships. Reserved stock will be released.'}
               </p>
               <button
                 type="button"

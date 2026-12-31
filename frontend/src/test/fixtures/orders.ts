@@ -341,6 +341,80 @@ export const TEST_CANCELLED_ORDER: OrderResponse = {
   ],
 };
 
+export const TEST_SHIPPED_COD_ORDER_CUSTOMER: OrderResponse = {
+  ...TEST_COD_ORDER,
+  status: 'SHIPPED',
+  shippedAt: '2026-12-29T04:00:00Z',
+  carrier: 'Pronto Courier',
+  trackingNumber: 'PRN-778899',
+  trackingUrl: 'https://tracking.example.test/PRN-778899',
+  confirmedAt: '2026-12-28T05:10:00Z',
+  statusHistory: [
+    ...TEST_COD_ORDER.statusHistory,
+    {
+      fromStatus: 'PROCESSING',
+      toStatus: 'SHIPPED',
+      changedByUserId: 1,
+      note: 'Handed to Pronto Courier',
+      createdAt: '2026-12-29T04:00:00Z',
+    },
+  ],
+};
+
+export const TEST_DELIVERED_COD_ORDER_CUSTOMER: OrderResponse = {
+  ...TEST_SHIPPED_COD_ORDER_CUSTOMER,
+  status: 'DELIVERED',
+  deliveredAt: '2026-12-30T08:30:00Z',
+  payment: {
+    ...COD_PAYMENT,
+    status: 'PAID',
+    paidAt: '2026-12-30T08:30:00Z',
+    updatedAt: '2026-12-30T08:30:00Z',
+  },
+  statusHistory: [
+    ...TEST_SHIPPED_COD_ORDER_CUSTOMER.statusHistory,
+    {
+      fromStatus: 'SHIPPED',
+      toStatus: 'DELIVERED',
+      changedByUserId: 1,
+      note: 'Cash collected on delivery',
+      createdAt: '2026-12-30T08:30:00Z',
+    },
+  ],
+};
+
+export const TEST_CANCELLED_ONLINE_REFUND_PENDING: OrderResponse = {
+  ...TEST_ONLINE_ORDER_PROCESSING,
+  status: 'CANCELLED',
+  cancelledAt: '2026-12-29T06:00:00Z',
+  cancellationReason: 'Found a better fit',
+  payment: {
+    ...ONLINE_PAYMENT_PAID,
+    status: 'REFUND_PENDING',
+    updatedAt: '2026-12-29T06:00:00Z',
+  },
+  statusHistory: [
+    ...TEST_ONLINE_ORDER_PROCESSING.statusHistory,
+    {
+      fromStatus: 'PROCESSING',
+      toStatus: 'CANCELLED',
+      changedByUserId: 42,
+      note: 'Found a better fit',
+      createdAt: '2026-12-29T06:00:00Z',
+    },
+  ],
+};
+
+export const TEST_CANCELLED_ONLINE_REFUNDED: OrderResponse = {
+  ...TEST_CANCELLED_ONLINE_REFUND_PENDING,
+  payment: {
+    ...ONLINE_PAYMENT_PAID,
+    status: 'REFUNDED',
+    refundedAt: '2026-12-29T07:15:00Z',
+    updatedAt: '2026-12-29T07:15:00Z',
+  },
+};
+
 export const TEST_ORDER_SUMMARIES: OrderSummary[] = [
   {
     orderNumber: 'CD-20261228-COD12345',
@@ -411,6 +485,7 @@ export const TEST_ADMIN_ORDER_DETAIL: AdminOrderDetail = {
   billingAddress: TEST_COD_ORDER.billingAddress,
   items: TEST_COD_ORDER.items,
   payments: [COD_PAYMENT],
+  refunds: [],
   statusHistory: TEST_COD_ORDER.statusHistory,
   stockMovements: [
     {
@@ -422,6 +497,25 @@ export const TEST_ADMIN_ORDER_DETAIL: AdminOrderDetail = {
       reason: 'Order CD-20261228-COD12345',
       actorUserId: 42,
       createdAt: '2026-12-28T05:10:00Z',
+    },
+  ],
+};
+
+export const TEST_SHIPPED_COD_ORDER: AdminOrderDetail = {
+  ...TEST_ADMIN_ORDER_DETAIL,
+  status: 'SHIPPED',
+  shippedAt: '2026-12-29T04:00:00Z',
+  carrier: 'Pronto Courier',
+  trackingNumber: 'PRN-778899',
+  trackingUrl: 'https://tracking.example.test/PRN-778899',
+  statusHistory: [
+    ...TEST_ADMIN_ORDER_DETAIL.statusHistory,
+    {
+      fromStatus: 'PROCESSING',
+      toStatus: 'SHIPPED',
+      changedByUserId: 1,
+      note: 'Handed to Pronto Courier',
+      createdAt: '2026-12-29T04:00:00Z',
     },
   ],
 };

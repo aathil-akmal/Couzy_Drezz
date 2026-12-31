@@ -26,4 +26,10 @@ export const queryKeys = {
   order: (orderNumber: string) => ['account', 'order', orderNumber] as const,
   adminOrders: (params: object) => ['admin', 'orders', params] as const,
   adminOrder: (orderNumber: string) => ['admin', 'order', orderNumber] as const,
+  adminPayments: (params: object) => ['admin', 'payments', params] as const,
+  adminPayment: (paymentId: number | string) =>
+    ['admin', 'payment', String(paymentId)] as const,
+  adminRefunds: (params: object) => ['admin', 'refunds', params] as const,
+  adminRefund: (refundId: number | string) =>
+    ['admin', 'refund', String(refundId)] as const,
 };

@@ -6,6 +6,7 @@ import type {
   OrderStatus,
   OrderStatusHistory,
 } from '../../../orders/model/types';
+import type { RefundSummary } from '../../payments/model/types';
 
 export interface AdminOrderListParams {
   status?: string;
@@ -76,6 +77,22 @@ export interface AdminOrderDetail {
   billingAddress: OrderAddress | null;
   items: OrderItem[];
   payments: PaymentSummary[];
+  refunds: RefundSummary[];
   statusHistory: OrderStatusHistory[];
   stockMovements: AdminStockMovement[];
+}
+
+export interface ShipOrderInput {
+  carrier: string;
+  trackingNumber: string;
+  trackingUrl?: string;
+}
+
+export interface DeliverOrderInput {
+  codCollected?: boolean;
+}
+
+export interface AdminCancelOrderInput {
+  reason: string;
+  refusedCod?: boolean;
 }

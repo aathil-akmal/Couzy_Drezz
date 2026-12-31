@@ -29,6 +29,18 @@ const LazyAdminOrdersPage = lazy(
 const LazyAdminOrderDetailPage = lazy(
   () => import('../features/admin/orders/pages/AdminOrderDetailPage'),
 );
+const LazyAdminPaymentsPage = lazy(
+  () => import('../features/admin/payments/pages/AdminPaymentsPage'),
+);
+const LazyAdminPaymentDetailPage = lazy(
+  () => import('../features/admin/payments/pages/AdminPaymentDetailPage'),
+);
+const LazyAdminRefundsPage = lazy(
+  () => import('../features/admin/payments/pages/AdminRefundsPage'),
+);
+const LazyAdminRefundDetailPage = lazy(
+  () => import('../features/admin/payments/pages/AdminRefundDetailPage'),
+);
 
 function AdminLoading({ label }: { label: string }) {
   return (
@@ -110,6 +122,38 @@ export function AdminOrderDetailRoute() {
   return (
     <Suspense fallback={<AdminLoading label="Loading order…" />}>
       <LazyAdminOrderDetailPage />
+    </Suspense>
+  );
+}
+
+export function AdminPaymentsRoute() {
+  return (
+    <Suspense fallback={<AdminLoading label="Loading payments…" />}>
+      <LazyAdminPaymentsPage />
+    </Suspense>
+  );
+}
+
+export function AdminPaymentDetailRoute() {
+  return (
+    <Suspense fallback={<AdminLoading label="Loading payment…" />}>
+      <LazyAdminPaymentDetailPage />
+    </Suspense>
+  );
+}
+
+export function AdminRefundsRoute() {
+  return (
+    <Suspense fallback={<AdminLoading label="Loading refunds…" />}>
+      <LazyAdminRefundsPage />
+    </Suspense>
+  );
+}
+
+export function AdminRefundDetailRoute() {
+  return (
+    <Suspense fallback={<AdminLoading label="Loading refund…" />}>
+      <LazyAdminRefundDetailPage />
     </Suspense>
   );
 }

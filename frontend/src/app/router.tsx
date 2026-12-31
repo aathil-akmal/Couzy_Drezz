@@ -35,8 +35,12 @@ import {
   AdminInventoryRoute,
   AdminOrderDetailRoute,
   AdminOrdersRoute,
+  AdminPaymentDetailRoute,
+  AdminPaymentsRoute,
   AdminProductEditorRoute,
   AdminProductsRoute,
+  AdminRefundDetailRoute,
+  AdminRefundsRoute,
   AdminShellRoute,
 } from '../routes/AdminRouteElements';
 
@@ -102,6 +106,16 @@ export const routes: RouteObject[] = [
               {
                 path: 'orders/:orderNumber',
                 element: <AdminOrderDetailRoute />,
+              },
+              { path: 'payments', element: <AdminPaymentsRoute /> },
+              {
+                path: 'payments/:paymentId',
+                element: <AdminPaymentDetailRoute />,
+              },
+              { path: 'refunds', element: <AdminRefundsRoute /> },
+              {
+                path: 'refunds/:refundId',
+                element: <AdminRefundDetailRoute />,
               },
             ],
           },

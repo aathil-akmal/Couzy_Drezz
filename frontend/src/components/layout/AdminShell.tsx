@@ -46,6 +46,8 @@ export function AdminShell() {
                 },
                 { to: '/admin/inventory', label: 'Inventory', end: false },
                 { to: '/admin/orders', label: 'Orders', end: false },
+                { to: '/admin/payments', label: 'Payments', end: false },
+                { to: '/admin/refunds', label: 'Refunds', end: false },
               ].map((item) => (
                 <NavLink
                   key={item.to}

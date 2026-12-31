@@ -1,7 +1,6 @@
 import { Link, useParams } from 'react-router-dom';
 import { Price } from '../../../../components/common/Price';
 import { ErrorState } from '../../../../components/common/States';
-import { Alert } from '../../../../components/ui/Alert';
 import { formatDateTime } from '../../../../lib/formatters';
 import { messageForProblem, problemFromError } from '../../../../lib/errors';
 import {
@@ -12,6 +11,10 @@ import {
   type OrderStatus,
 } from '../../../orders/model/types';
 import { OrderStatusBadge } from '../../../orders/components/OrderStatusBadge';
+import { RefundStatusBadge } from '../../payments/components/RefundStatusBadge';
+import { RefundFlags } from '../../payments/components/RefundFlags';
+import { refundModeLabel, refundOriginLabel } from '../../payments/model/types';
+import { AdminOrderActions } from '../components/AdminOrderActions';
 import { useAdminOrder } from '../hooks/useAdminOrders';
 
 function statusLabel(value: string | null): string {
@@ -54,7 +57,7 @@ function AddressBlock({
   );
 }
 
-/** Read-only admin order detail (Section 7.14, Phase 3 scope). */
+/** Admin order detail with fulfilment, cancel and refund actions (Section 7.14). */
 export function AdminOrderDetailPage() {
   const { orderNumber } = useParams<{ orderNumber: string }>();
   const order = useAdminOrder(orderNumber);
@@ -124,10 +127,7 @@ export function AdminOrderDetailPage() {
         </p>
       </div>
 
-      <Alert tone="info">
-        Read-only view. Shipping, delivery confirmation and administrative
-        cancellation are Phase 4 carry-overs.
-      </Alert>
+      <AdminOrderActions detail={data} />
 
       <div className="grid gap-5 lg:grid-cols-[1.5fr_1fr] lg:items-start">
         <section
@@ -290,6 +290,21 @@ export function AdminOrderDetailPage() {
                   <dd>{data.trackingNumber}</dd>
                 </div>
               ) : null}
+              {data.trackingUrl ? (
+                <div className="flex justify-between gap-3">
+                  <dt className="text-ink-muted">Tracking link</dt>
+                  <dd className="break-all">
+                    <a
+                      href={data.trackingUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex min-h-touch items-center font-medium text-ink underline underline-offset-4"
+                    >
+                      Open carrier tracking
+                    </a>
+                  </dd>
+                </div>
+              ) : null}
             </dl>
           </section>
         </div>
@@ -315,6 +330,9 @@ export function AdminOrderDetailPage() {
               <thead className="border-b border-line text-xs tracking-[0.12em] text-ink-muted uppercase">
                 <tr>
                   <th scope="col" className="px-3 py-2">
+                    Payment
+                  </th>
+                  <th scope="col" className="px-3 py-2">
                     Provider
                   </th>
                   <th scope="col" className="px-3 py-2">
@@ -334,9 +352,17 @@ export function AdminOrderDetailPage() {
               <tbody className="divide-y divide-line">
                 {data.payments.map((payment) => (
                   <tr key={payment.id}>
+                    <td className="px-3 py-2">
+                      <Link
+                        to={`/admin/payments/${payment.id}`}
+                        className="inline-flex min-h-touch items-center font-medium text-ink underline decoration-line underline-offset-4 hover:decoration-ink"
+                      >
+                        #{payment.id}
+                      </Link>
+                    </td>
                     <td className="px-3 py-2">{payment.provider}</td>
                     <td className="px-3 py-2 break-all">
-                      {payment.providerReference}
+                      {payment.providerReference ?? '—'}
                     </td>
                     <td className="px-3 py-2">
                       {PAYMENT_STATUS_LABELS[payment.status] ?? payment.status}
@@ -362,6 +388,47 @@ export function AdminOrderDetailPage() {
           </div>
         )}
       </section>
+
+      {data.refunds.length > 0 ? (
+        <section
+          aria-labelledby="admin-order-refunds-heading"
+          className="flex flex-col gap-3 rounded-soft border border-line bg-white/85 p-5 shadow-sm"
+        >
+          <h2
+            id="admin-order-refunds-heading"
+            className="font-display text-xl font-medium"
+          >
+            Refunds
+          </h2>
+          <ul className="flex flex-col gap-3">
+            {data.refunds.map((refund) => (
+              <li
+                key={refund.id}
+                className="flex flex-col gap-1 rounded-soft border border-line bg-white/70 p-3 text-sm"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Link
+                    to={`/admin/refunds/${refund.id}`}
+                    className="inline-flex min-h-touch items-center font-medium text-ink underline decoration-line underline-offset-4 hover:decoration-ink"
+                  >
+                    Refund #{refund.id}
+                  </Link>
+                  <span className="flex flex-wrap items-center gap-2">
+                    <RefundStatusBadge status={refund.status} />
+                    <RefundFlags refund={refund} />
+                  </span>
+                </div>
+                <span className="text-ink-muted">
+                  <Price amount={refund.amount} currency={refund.currency} /> -{' '}
+                  {refundModeLabel(refund.mode)} -{' '}
+                  {refundOriginLabel(refund.origin)}
+                </span>
+                <span className="text-ink-muted">{refund.reason}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <div className="grid gap-5 lg:grid-cols-2">
         <section

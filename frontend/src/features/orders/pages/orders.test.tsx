@@ -7,11 +7,15 @@ import {
   ONLINE_PAYMENT_PENDING,
   ONLINE_PAYMENT_REFERENCE,
   ONLINE_REDIRECT_URL,
+  TEST_CANCELLED_ONLINE_REFUND_PENDING,
+  TEST_CANCELLED_ONLINE_REFUNDED,
   TEST_CANCELLED_ORDER,
   TEST_COD_ORDER,
+  TEST_DELIVERED_COD_ORDER_CUSTOMER,
   TEST_ONLINE_ORDER_AWAITING,
   TEST_ONLINE_ORDER_PROCESSING,
   TEST_ORDER_SUMMARIES,
+  TEST_SHIPPED_COD_ORDER_CUSTOMER,
 } from '../../../test/fixtures/orders';
 import { pageOf } from '../../../test/fixtures/catalog';
 import { problemResponse } from '../../../test/mocks/handlers';
@@ -267,7 +271,7 @@ describe('OrderDetailPage', () => {
     expect(keys[0]).toBeTruthy();
   });
 
-  it('does not offer cancellation for a paid online order in PROCESSING', async () => {
+  it('offers cancellation with refund explanation for a paid online order in PROCESSING', async () => {
     mockAuthenticated();
     server.use(
       http.get('*/api/v1/account/orders/:orderNumber', () =>
@@ -285,15 +289,133 @@ describe('OrderDetailPage', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        /Cancellation after payment is handled by customer care/,
+        /You can cancel it before it ships and a full refund will be started automatically/,
       ),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole('heading', { name: 'Cancel this order' }),
+      screen.getByRole('heading', { name: 'Cancel this order' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /a full refund will be started to your original payment method/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        /Cancellation after payment is handled by customer care/,
+      ),
     ).toBeNull();
     expect(
       screen.queryByRole('heading', { name: 'Complete your payment' }),
     ).toBeNull();
+  });
+
+  it('cancels a paid online order and explains the pending refund', async () => {
+    const user = userEvent.setup();
+    mockAuthenticated();
+    let cancelled = false;
+    server.use(
+      http.get('*/api/v1/account/orders/:orderNumber', () =>
+        HttpResponse.json(
+          cancelled
+            ? TEST_CANCELLED_ONLINE_REFUND_PENDING
+            : TEST_ONLINE_ORDER_PROCESSING,
+        ),
+      ),
+      http.post('*/api/v1/account/orders/:orderNumber/cancel', () => {
+        cancelled = true;
+        return HttpResponse.json(TEST_CANCELLED_ONLINE_REFUND_PENDING);
+      }),
+    );
+    renderApp({
+      initialEntry: `/account/orders/${TEST_ONLINE_ORDER_PROCESSING.orderNumber}`,
+    });
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Cancel order' }),
+    );
+    await user.type(
+      screen.getByLabelText('Reason (optional)'),
+      'Found a better fit',
+    );
+    await user.click(
+      screen.getByRole('button', { name: 'Confirm cancellation' }),
+    );
+
+    expect(
+      await screen.findByText(
+        'Your order has been cancelled, reserved stock released and a full refund is being processed.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByText(/A full refund is being processed/).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getByText(/Refund pending: a full refund of/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Cancel this order' }),
+    ).toBeNull();
+  });
+
+  it('shows shipped tracking and the delivered confirmation', async () => {
+    mockAuthenticated();
+    let current = TEST_SHIPPED_COD_ORDER_CUSTOMER;
+    server.use(
+      http.get('*/api/v1/account/orders/:orderNumber', () =>
+        HttpResponse.json(current),
+      ),
+    );
+    const view = renderApp({
+      initialEntry: `/account/orders/${TEST_SHIPPED_COD_ORDER_CUSTOMER.orderNumber}`,
+    });
+
+    expect(
+      await screen.findByText(
+        /Your order has shipped with Pronto Courier \(tracking PRN-778899\)/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Open carrier tracking' }),
+    ).toHaveAttribute('href', 'https://tracking.example.test/PRN-778899');
+    expect(screen.getByText('PRN-778899')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Cancel this order' }),
+    ).toBeNull();
+    view.unmount();
+
+    current = TEST_DELIVERED_COD_ORDER_CUSTOMER;
+    renderApp({
+      initialEntry: `/account/orders/${TEST_DELIVERED_COD_ORDER_CUSTOMER.orderNumber}`,
+    });
+    expect(
+      await screen.findByText(/Delivered on.*Thank you for shopping/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByText('Delivered', { selector: 'span' }).length,
+    ).toBeGreaterThan(0);
+    expect(screen.getAllByText('Paid').length).toBeGreaterThan(0);
+  });
+
+  it('shows refunded wording on a cancelled online order once the refund completes', async () => {
+    mockAuthenticated();
+    server.use(
+      http.get('*/api/v1/account/orders/:orderNumber', () =>
+        HttpResponse.json(TEST_CANCELLED_ONLINE_REFUNDED),
+      ),
+    );
+    renderApp({
+      initialEntry: `/account/orders/${TEST_CANCELLED_ONLINE_REFUNDED.orderNumber}`,
+    });
+
+    expect(
+      await screen.findByText(/Your payment has been refunded in full on .*\./),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/This payment has been refunded in full/),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('Refunded').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Refund pending:/)).toBeNull();
   });
 
   it('shows a not-found error for an unavailable order', async () => {
