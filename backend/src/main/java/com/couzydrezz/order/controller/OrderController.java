@@ -8,6 +8,7 @@ import com.couzydrezz.order.dto.PaymentRetryResponse;
 import com.couzydrezz.order.dto.PlaceOrderRequest;
 import com.couzydrezz.order.service.OrderService;
 import com.couzydrezz.security.AuthenticatedUser;
+import com.couzydrezz.security.RequestInfo;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -33,9 +34,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class OrderController {
 
     private final OrderService orderService;
+    private final RequestInfo requestInfo;
 
-    public OrderController(OrderService orderService) {
+    public OrderController(OrderService orderService, RequestInfo requestInfo) {
         this.orderService = orderService;
+        this.requestInfo = requestInfo;
     }
 
     @PostMapping
@@ -88,11 +91,17 @@ public class OrderController {
     }
 
     @PostMapping("/{orderNumber}/cancel")
-    @Operation(summary = "Cancel an AWAITING_PAYMENT or PROCESSING order before shipment")
+    @Operation(summary = "Cancel an AWAITING_PAYMENT or PROCESSING order before shipment; paid online orders start a refund")
     public OrderResponse cancelOrder(
             @AuthenticationPrincipal AuthenticatedUser principal,
             @PathVariable String orderNumber,
-            @Valid @RequestBody(required = false) CancelOrderRequest request) {
-        return orderService.cancelOrder(principal.userId(), orderNumber, request);
+            @Valid @RequestBody(required = false) CancelOrderRequest request,
+            HttpServletRequest httpRequest) {
+        return orderService.cancelOrder(
+                principal.userId(),
+                orderNumber,
+                request,
+                requestInfo.ip(httpRequest),
+                RequestInfo.userAgent(httpRequest));
     }
 }

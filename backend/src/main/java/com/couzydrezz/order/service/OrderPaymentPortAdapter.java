@@ -3,6 +3,7 @@ package com.couzydrezz.order.service;
 import com.couzydrezz.inventory.api.InventoryService;
 import com.couzydrezz.inventory.api.StockLine;
 import com.couzydrezz.inventory.api.StockReservationOutcome;
+import com.couzydrezz.order.api.OrderAdminSnapshot;
 import com.couzydrezz.order.api.OrderPaymentContext;
 import com.couzydrezz.order.api.OrderPaymentOutcome;
 import com.couzydrezz.order.api.OrderPaymentPort;
@@ -12,6 +13,8 @@ import com.couzydrezz.order.entity.OrderStatusHistoryEntity;
 import com.couzydrezz.order.repository.OrderItemRepository;
 import com.couzydrezz.order.repository.OrderRepository;
 import com.couzydrezz.order.repository.OrderStatusHistoryRepository;
+import com.couzydrezz.user.api.AccountSummary;
+import com.couzydrezz.user.api.UserAccountService;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -32,6 +35,7 @@ public class OrderPaymentPortAdapter implements OrderPaymentPort {
     private final OrderStatusHistoryRepository historyRepository;
     private final InventoryService inventoryService;
     private final OrderStateMachine stateMachine;
+    private final UserAccountService userAccountService;
     private final Clock clock;
 
     public OrderPaymentPortAdapter(
@@ -40,12 +44,14 @@ public class OrderPaymentPortAdapter implements OrderPaymentPort {
             OrderStatusHistoryRepository historyRepository,
             InventoryService inventoryService,
             OrderStateMachine stateMachine,
+            UserAccountService userAccountService,
             Clock clock) {
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
         this.historyRepository = historyRepository;
         this.inventoryService = inventoryService;
         this.stateMachine = stateMachine;
+        this.userAccountService = userAccountService;
         this.clock = clock;
     }
 
@@ -62,6 +68,43 @@ public class OrderPaymentPortAdapter implements OrderPaymentPort {
     @Transactional(readOnly = true)
     public Optional<OrderPaymentContext> findOrderPaymentContext(long orderId) {
         return orderRepository.findById(orderId).map(OrderPaymentPortAdapter::toContext);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<OrderAdminSnapshot> findOrderSnapshot(long orderId) {
+        return orderRepository.findById(orderId).map(order -> {
+            AccountSummary account = userAccountService.findAccountSummary(order.getUserId()).orElse(null);
+            return new OrderAdminSnapshot(
+                    order.getId(),
+                    order.getOrderNumber(),
+                    order.getUserId(),
+                    order.getStatus(),
+                    order.getPaymentMethod(),
+                    order.getCurrency(),
+                    order.getGrandTotal(),
+                    order.getPlacedAt(),
+                    order.getConfirmedAt(),
+                    order.getShippedAt(),
+                    order.getDeliveredAt(),
+                    order.getCancelledAt(),
+                    order.getCancellationReason(),
+                    account == null ? null : account.email(),
+                    account == null ? null : (account.firstName() + " " + account.lastName()).trim());
+        });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Long> findOrderIdsByNumberContaining(String query) {
+        if (query == null || query.isBlank()) {
+            return List.of();
+        }
+        String escaped = query.trim()
+                .replace("!", "!!")
+                .replace("%", "!%")
+                .replace("_", "!_");
+        return orderRepository.findIdsByOrderNumberContaining(escaped);
     }
 
     @Override

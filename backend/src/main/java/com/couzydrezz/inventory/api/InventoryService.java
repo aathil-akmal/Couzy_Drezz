@@ -34,5 +34,21 @@ public interface InventoryService {
      */
     StockReservationOutcome releaseForOrder(long orderId, List<StockLine> lines, String reason);
 
+    /**
+     * Converts the order's active reservations into SALE movements (ship step,
+     * Sections 9.7 and 10.6). Idempotent per line; fails when a reservation was
+     * already released or no longer covers the quantity.
+     */
+    StockReservationOutcome convertReservationToSale(long orderId, List<StockLine> lines, Long actorUserId, String reason);
+
+    /**
+     * Puts shipped goods back on hand with RETURN movements (refused COD parcel
+     * at the door). Idempotent per line.
+     */
+    StockReservationOutcome returnForOrder(long orderId, List<StockLine> lines, Long actorUserId, String reason);
+
+    /** True when every line of the order still has an active (unreleased, unsold) reservation. */
+    boolean hasActiveReservationForOrder(long orderId, List<StockLine> lines);
+
     List<OrderMovementView> findMovementsForOrder(long orderId);
 }

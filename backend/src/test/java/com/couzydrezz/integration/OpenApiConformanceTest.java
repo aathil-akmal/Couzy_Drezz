@@ -183,6 +183,40 @@ class OpenApiConformanceTest extends AbstractMySqlIntegrationTest {
         assertStatuses(paths, "/api/v1/admin/orders/{orderNumber}", "get", "200", "401", "403", "404");
         assertStatuses(paths, "/api/v1/fake-gateway/checkout/{paymentReference}/simulate", "post",
                 "200", "400", "401", "404", "409");
+
+        // Phase 4A admin fulfilment, payments, refunds and fake gateway controls.
+        assertStatuses(paths, "/api/v1/admin/orders/{orderNumber}/ship", "post",
+                "200", "400", "401", "403", "404", "409");
+        assertStatuses(paths, "/api/v1/admin/orders/{orderNumber}/deliver", "post",
+                "200", "400", "401", "403", "404", "409");
+        assertStatuses(paths, "/api/v1/admin/orders/{orderNumber}/cancel", "post",
+                "200", "400", "401", "403", "404", "409");
+        assertStatuses(paths, "/api/v1/admin/payments", "get", "200", "400", "401", "403");
+        assertStatuses(paths, "/api/v1/admin/payments/{id}", "get", "200", "401", "403", "404");
+        assertStatuses(paths, "/api/v1/admin/payments/{id}/refunds", "post",
+                "202", "400", "401", "403", "404", "409", "422", "502");
+        assertStatuses(paths, "/api/v1/admin/refunds", "get", "200", "400", "401", "403");
+        assertStatuses(paths, "/api/v1/admin/refunds/{id}", "get", "200", "401", "403", "404");
+        assertStatuses(paths, "/api/v1/admin/refunds/{id}/confirm", "post",
+                "200", "400", "401", "403", "404", "409");
+        assertStatuses(paths, "/api/v1/admin/refunds/{id}/cancel", "post",
+                "200", "400", "401", "403", "404", "409");
+        assertStatuses(paths, "/api/v1/fake-gateway/refunds/{paymentReference}/outcome", "post",
+                "200", "400", "401", "403", "404");
+        assertStatuses(paths, "/api/v1/fake-gateway/refunds/{paymentReference}/confirm", "post",
+                "200", "401", "403", "404");
+        assertStatuses(paths, "/api/v1/fake-gateway/payments/{paymentReference}/status", "post",
+                "200", "400", "401", "403", "404");
+        assertThat(paths.get("/api/v1/admin/payments/{id}/refunds").get("post").get("parameters").toString())
+                .contains("Idempotency-Key");
+        assertThat(paths.get("/api/v1/admin/payments").get("get").get("parameters").toString())
+                .contains("stuck")
+                .contains("refundPending");
+        assertThat(paths.get("/api/v1/admin/orders/{orderNumber}").get("get").get("responses").toString())
+                .contains("AdminOrderDetailResponse");
+        assertThat(loadDocument().get("components").get("schemas").get("AdminOrderDetailResponse")
+                        .get("properties").has("refunds"))
+                .isTrue();
         assertStatuses(paths, "/api/v1/webhooks/payments/{provider}", "post", "200", "400", "404");
         assertThat(paths.get("/api/v1/webhooks/payments/{provider}").get("post").has("security"))
                 .as("Webhook route authenticates by signature, not bearer token")
@@ -195,7 +229,12 @@ class OpenApiConformanceTest extends AbstractMySqlIntegrationTest {
         // Every admin route must carry the bearer security requirement.
         for (String adminPath : new String[] {
             "/api/v1/admin/categories", "/api/v1/admin/products", "/api/v1/admin/inventory",
-            "/api/v1/admin/orders", "/api/v1/admin/orders/{orderNumber}"
+            "/api/v1/admin/orders", "/api/v1/admin/orders/{orderNumber}",
+            "/api/v1/admin/orders/{orderNumber}/ship", "/api/v1/admin/orders/{orderNumber}/deliver",
+            "/api/v1/admin/orders/{orderNumber}/cancel", "/api/v1/admin/payments",
+            "/api/v1/admin/payments/{id}", "/api/v1/admin/payments/{id}/refunds",
+            "/api/v1/admin/refunds", "/api/v1/admin/refunds/{id}",
+            "/api/v1/admin/refunds/{id}/confirm", "/api/v1/admin/refunds/{id}/cancel"
         }) {
             paths.get(adminPath).properties().forEach(method -> assertThat(method.getValue().get("security"))
                     .as("ADMIN route " + adminPath + " must require bearerAuth")

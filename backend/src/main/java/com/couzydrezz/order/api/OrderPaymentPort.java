@@ -21,4 +21,10 @@ public interface OrderPaymentPort {
 
     /** Applies a verified gateway cancellation to a locked order, releasing reservation stock. */
     OrderPaymentOutcome recordPaymentCancelledByGateway(long orderId, Instant occurredAt);
+
+    /** Read-only order summary used by admin payment and refund detail screens. */
+    Optional<OrderAdminSnapshot> findOrderSnapshot(long orderId);
+
+    /** Order IDs whose order number contains the query (admin payment search). */
+    java.util.List<Long> findOrderIdsByNumberContaining(String query);
 }

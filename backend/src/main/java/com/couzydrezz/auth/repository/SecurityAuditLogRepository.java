@@ -7,4 +7,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface SecurityAuditLogRepository extends JpaRepository<SecurityAuditLogEntity, Long> {
 
     List<SecurityAuditLogEntity> findByActionOrderByIdAsc(String action);
+
+    List<SecurityAuditLogEntity> findByTargetTypeAndTargetIdOrderByIdAsc(String targetType, Long targetId);
 }

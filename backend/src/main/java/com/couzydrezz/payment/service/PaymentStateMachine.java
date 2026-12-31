@@ -21,7 +21,7 @@ public class PaymentStateMachine {
             PaymentEntity.STATUS_CANCELLED,
             Set.of(),
             PaymentEntity.STATUS_REFUND_PENDING,
-            Set.of(PaymentEntity.STATUS_REFUNDED),
+            Set.of(PaymentEntity.STATUS_REFUNDED, PaymentEntity.STATUS_PAID),
             PaymentEntity.STATUS_REFUNDED,
             Set.of(),
             PaymentEntity.STATUS_CHARGEBACK,

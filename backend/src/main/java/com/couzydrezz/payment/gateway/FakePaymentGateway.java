@@ -13,21 +13,38 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Phase 3 fake gateway adapter (Section 9.10). Mirrors PayHere's notify field
- * names, md5sig formula, status codes and synthesised dedup digest so the real
- * webhook path is exercised locally and in tests. It makes no network call.
+ * Phase 3/4A fake gateway adapter (Section 9.10). Mirrors PayHere's notify
+ * field names, md5sig formula, status codes and synthesised dedup digest so the
+ * real webhook path is exercised locally and in tests. It makes no network
+ * call. Phase 4A adds a scriptable in-memory refund/status lifecycle used by
+ * tests and the admin fake-gateway demo controls.
  */
 public class FakePaymentGateway implements PaymentGateway {
 
     public static final String PROVIDER_KEY = "FAKE";
 
+    public static final String REFUND_ACCEPTED = "ACCEPTED";
+    public static final String REFUND_CONFIRMED = "CONFIRMED";
+    public static final String REFUND_REJECTED = "REJECTED";
+    public static final String REFUND_TIMEOUT = "TIMEOUT";
+
+    public static final String STATUS_PAID = "PAID";
+    public static final String STATUS_FAILED = "FAILED";
+    public static final String STATUS_CANCELLED = "CANCELLED";
+    public static final String STATUS_PENDING = "PENDING";
+
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
     private final PaymentProperties properties;
     private final Clock clock;
+
+    private final Map<String, String> nextRefundOutcome = new ConcurrentHashMap<>();
+    private final Map<String, String> refundProviderStatus = new ConcurrentHashMap<>();
+    private final Map<String, PaymentStatus> nextPaymentStatus = new ConcurrentHashMap<>();
 
     public FakePaymentGateway(PaymentProperties properties, Clock clock) {
         this.properties = properties;
@@ -60,6 +77,100 @@ public class FakePaymentGateway implements PaymentGateway {
                 + "&payment="
                 + URLEncoder.encode(request.paymentReference(), StandardCharsets.UTF_8);
         return new PaymentRedirect(redirect);
+    }
+
+    @Override
+    public RefundResult refund(RefundRequest request) {
+        if (request == null || request.providerReference() == null || request.providerReference().isBlank()) {
+            throw new PaymentGatewayException(
+                    PaymentGatewayException.Kind.REJECTED, "Payment reference is required for a refund.");
+        }
+        String paymentReference = request.providerReference();
+        String scripted = nextRefundOutcome.remove(paymentReference);
+        String outcome = scripted == null ? REFUND_ACCEPTED : scripted;
+        switch (outcome) {
+            case REFUND_REJECTED -> throw new PaymentGatewayException(
+                    PaymentGatewayException.Kind.REJECTED, "Refund rejected by fake gateway.");
+            case REFUND_TIMEOUT -> throw new PaymentGatewayException(
+                    PaymentGatewayException.Kind.TIMEOUT, "Refund request timed out at fake gateway.");
+            default -> {
+                String providerRefundReference =
+                        "FAKE-RF-" + UUID.randomUUID().toString().replace("-", "").toUpperCase(Locale.ROOT);
+                boolean confirmed = REFUND_CONFIRMED.equals(outcome);
+                refundProviderStatus.put(paymentReference, confirmed ? "REFUNDED" : "REFUND_REQUESTED");
+                return new RefundResult(
+                        providerRefundReference,
+                        "ACCEPTED",
+                        confirmed ? "REFUNDED" : "REFUND REQUESTED",
+                        confirmed ? "Refund accepted and settled by fake gateway." : "Refund accepted by fake gateway.");
+            }
+        }
+    }
+
+    @Override
+    public PaymentStatus fetchStatus(String providerReference) {
+        if (providerReference == null || providerReference.isBlank()) {
+            return new PaymentStatus("UNKNOWN", "UNKNOWN", "No payment reference supplied.");
+        }
+        String refundStatus = refundProviderStatus.get(providerReference);
+        if (refundStatus != null) {
+            if ("REFUNDED".equals(refundStatus)) {
+                return new PaymentStatus("REFUNDED", "REFUNDED", "Refund completed.");
+            }
+            return new PaymentStatus("REFUND_PENDING", refundStatus, "Refund is still being processed.");
+        }
+        PaymentStatus scripted = nextPaymentStatus.remove(providerReference);
+        if (scripted != null) {
+            return scripted;
+        }
+        return new PaymentStatus("PENDING", "PENDING", "No authoritative update is available yet.");
+    }
+
+    /** Test/demo control: script the next refund call for a payment reference. */
+    public void scriptRefundOutcome(String paymentReference, String outcome) {
+        if (paymentReference == null || paymentReference.isBlank()) {
+            throw new IllegalArgumentException("Payment reference is required.");
+        }
+        String normalized = outcome == null ? "" : outcome.trim().toUpperCase(Locale.ROOT);
+        switch (normalized) {
+            case REFUND_ACCEPTED, REFUND_CONFIRMED, REFUND_REJECTED, REFUND_TIMEOUT ->
+                nextRefundOutcome.put(paymentReference, normalized);
+            default -> throw new IllegalArgumentException("Unsupported fake refund outcome: " + outcome);
+        }
+    }
+
+    /** Test/demo control: mark an accepted fake refund as confirmed at the provider. */
+    public void confirmRefund(String paymentReference) {
+        if (paymentReference == null || paymentReference.isBlank()) {
+            throw new IllegalArgumentException("Payment reference is required.");
+        }
+        refundProviderStatus.put(paymentReference, "REFUNDED");
+    }
+
+    /** Test/demo control: script the next fetchStatus response for a payment reference. */
+    public void scriptPaymentStatus(String paymentReference, String outcome, String method, String message) {
+        if (paymentReference == null || paymentReference.isBlank()) {
+            throw new IllegalArgumentException("Payment reference is required.");
+        }
+        String normalized = outcome == null ? "" : outcome.trim().toUpperCase(Locale.ROOT);
+        PaymentStatus status = switch (normalized) {
+            case STATUS_PAID ->
+                new PaymentStatus("PAID", "RECEIVED", message == null ? "Payment received." : message);
+            case STATUS_FAILED ->
+                new PaymentStatus("FAILED", "FAILED", message == null ? "Payment failed." : message);
+            case STATUS_CANCELLED ->
+                new PaymentStatus("CANCELLED", "CANCELLED", message == null ? "Payment cancelled." : message);
+            case STATUS_PENDING ->
+                new PaymentStatus("PENDING", "PENDING", message == null ? "Payment still pending." : message);
+            default -> throw new IllegalArgumentException("Unsupported fake payment status: " + outcome);
+        };
+        nextPaymentStatus.put(paymentReference, status);
+    }
+
+    public void resetScripts() {
+        nextRefundOutcome.clear();
+        refundProviderStatus.clear();
+        nextPaymentStatus.clear();
     }
 
     @Override

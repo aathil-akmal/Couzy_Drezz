@@ -12,7 +12,7 @@ import com.couzydrezz.common.api.FieldViolation;
 import com.couzydrezz.common.exception.ApiException;
 import com.couzydrezz.common.exception.RateLimitException;
 import com.couzydrezz.config.AuthProperties;
-import com.couzydrezz.notification.NotificationOutboxService;
+import com.couzydrezz.notification.api.NotificationPort;
 import com.couzydrezz.security.EmailNormalizer;
 import com.couzydrezz.security.PasswordHasher;
 import com.couzydrezz.security.PasswordPolicy;
@@ -41,7 +41,7 @@ public class AuthService {
     private final RefreshSessionService refreshSessionService;
     private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordResetTokenRepository passwordResetTokenRepository;
-    private final NotificationOutboxService notificationOutboxService;
+    private final NotificationPort notificationOutboxService;
     private final AuthAuditService auditService;
     private final LoginThrottle loginThrottle;
     private final ResetRateLimiter resetRateLimiter;
@@ -55,7 +55,7 @@ public class AuthService {
             RefreshSessionService refreshSessionService,
             RefreshTokenRepository refreshTokenRepository,
             PasswordResetTokenRepository passwordResetTokenRepository,
-            NotificationOutboxService notificationOutboxService,
+            NotificationPort notificationOutboxService,
             AuthAuditService auditService,
             LoginThrottle loginThrottle,
             ResetRateLimiter resetRateLimiter,

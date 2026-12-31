@@ -202,11 +202,46 @@ class AuthorizationMatrixIntegrationTest extends AbstractMySqlIntegrationTest {
         addMapped(new MatrixCase("GET", "/api/v1/admin/orders/{orderNumber}", "/api/v1/admin/orders/CD-NOPE",
                 unauthorized, forbidden, notFound, false));
 
+        // Phase 4A Admin fulfilment (Section 7.14).
+        addMapped(new MatrixCase(
+                "POST", "/api/v1/admin/orders/{orderNumber}/ship", "/api/v1/admin/orders/CD-NOPE/ship",
+                unauthorized, forbidden, badRequest, true));
+        addMapped(new MatrixCase(
+                "POST", "/api/v1/admin/orders/{orderNumber}/deliver", "/api/v1/admin/orders/CD-NOPE/deliver",
+                unauthorized, forbidden, notFound, true));
+        addMapped(new MatrixCase(
+                "POST", "/api/v1/admin/orders/{orderNumber}/cancel", "/api/v1/admin/orders/CD-NOPE/cancel",
+                unauthorized, forbidden, badRequest, true));
+
+        // Phase 4A Admin payments and refunds (Sections 7.15 and 9.6).
+        addMapped(new MatrixCase("GET", "/api/v1/admin/payments", unauthorized, forbidden, ok, false));
+        addMapped(new MatrixCase("GET", "/api/v1/admin/payments/{id}", "/api/v1/admin/payments/999999",
+                unauthorized, forbidden, notFound, false));
+        addMapped(new MatrixCase("POST", "/api/v1/admin/payments/{id}/refunds",
+                "/api/v1/admin/payments/999999/refunds", unauthorized, forbidden, badRequest, true));
+        addMapped(new MatrixCase("GET", "/api/v1/admin/refunds", unauthorized, forbidden, ok, false));
+        addMapped(new MatrixCase("GET", "/api/v1/admin/refunds/{id}", "/api/v1/admin/refunds/999999",
+                unauthorized, forbidden, notFound, false));
+        addMapped(new MatrixCase("POST", "/api/v1/admin/refunds/{id}/confirm",
+                "/api/v1/admin/refunds/999999/confirm", unauthorized, forbidden, notFound, true));
+        addMapped(new MatrixCase("POST", "/api/v1/admin/refunds/{id}/cancel",
+                "/api/v1/admin/refunds/999999/cancel", unauthorized, forbidden, notFound, true));
+
         Expected invalidSignature = new Expected(400, "INVALID_SIGNATURE");
         addMapped(new MatrixCase("POST", "/api/v1/webhooks/payments/{provider}", "/api/v1/webhooks/payments/fake",
                 invalidSignature, invalidSignature, invalidSignature, false));
         addMapped(new MatrixCase("POST", "/api/v1/fake-gateway/checkout/{paymentReference}/simulate",
                 "/api/v1/fake-gateway/checkout/FAKE-NOPE/simulate", unauthorized, badRequest, badRequest, true));
+        // Empty-body validation runs before @PreAuthorize on body-bearing endpoints (same as simulate).
+        addMapped(new MatrixCase(
+                "POST", "/api/v1/fake-gateway/refunds/{paymentReference}/outcome",
+                "/api/v1/fake-gateway/refunds/FAKE-NOPE/outcome", unauthorized, badRequest, badRequest, true));
+        addMapped(new MatrixCase(
+                "POST", "/api/v1/fake-gateway/refunds/{paymentReference}/confirm",
+                "/api/v1/fake-gateway/refunds/FAKE-NOPE/confirm", unauthorized, forbidden, notFound, false));
+        addMapped(new MatrixCase(
+                "POST", "/api/v1/fake-gateway/payments/{paymentReference}/status",
+                "/api/v1/fake-gateway/payments/FAKE-NOPE/status", unauthorized, badRequest, badRequest, true));
 
         // Section 8.6 path-pattern rows not yet backed by controllers. Permitted
         // public paths and authenticated paths fall through to 404 RESOURCE_NOT_FOUND;

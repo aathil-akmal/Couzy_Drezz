@@ -20,7 +20,9 @@ def url(path, query=None, raw_suffix=None):
 
 
 def example(name, code, body, content_type='application/json'):
-    status_map = {200: 'OK', 201: 'Created', 204: 'No Content', 400: 'Bad Request', 404: 'Not Found', 409: 'Conflict'}
+    status_map = {200: 'OK', 201: 'Created', 202: 'Accepted', 204: 'No Content', 400: 'Bad Request',
+                  401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 409: 'Conflict',
+                  422: 'Unprocessable Entity', 502: 'Bad Gateway'}
     return OrderedDict([
         ('name', name),
         ('originalRequest', OrderedDict([('method', 'GET'), ('header', []), ('url', url(''))])),
@@ -913,7 +915,9 @@ def problem(code, detail, field_errors=None, instance='/api/v1'):
         'VALIDATION_FAILED': 400, 'INVALID_SIGNATURE': 400,
         'RESOURCE_NOT_FOUND': 404,
         'INSUFFICIENT_STOCK': 409, 'IDEMPOTENCY_KEY_REUSED': 409,
-        'INVALID_STATE_TRANSITION': 409,
+        'INVALID_STATE_TRANSITION': 409, 'ORDER_NOT_PAYABLE': 409,
+        'PARTIAL_REFUND_UNSUPPORTED': 422,
+        'PAYMENT_PROVIDER_ERROR': 502,
     }.get(code, 400)
     body = {
         'type': 'https://couzydrezz.example/problems/' + code.lower().replace('_', '-'),
@@ -1466,7 +1470,7 @@ admin_orders.append(admin(
                    'userId': 5, 'customerEmail': 'customer@example.com', 'customerName': 'Nimali Perera'}],
         'page': 1, 'pageSize': 20, 'totalItems': 1, 'totalPages': 1,
     }, 'application/json')],
-    description='Requires an ADMIN access token from Authentication > Login. Read-only in Phase 3; shipping, delivery and admin cancellation arrive in Phase 4.',
+    description='Requires an ADMIN access token from Authentication > Login. Phase 4A adds shipment, delivery and admin cancellation in the Admin Fulfilment folder.',
 ))
 admin_orders.append(admin(
     'Admin filtered queue', 'GET', 'admin/orders',
@@ -1523,6 +1527,478 @@ admin_orders.append(admin(
     examples=[('400 Bad Request', 400, dict(
         problem('VALIDATION_FAILED', 'One or more fields are invalid.',
                 [{'field': 'status', 'message': 'Status filter is invalid.'}], '/api/v1/admin/orders')), 'application/problem+json')],
+))
+
+# ---- Phase 4A: admin fulfilment, payments and refunds ----
+ADMIN_ORDER_SNAPSHOT = {
+    'orderId': 801, 'orderNumber': ONLINE_ORDER['orderNumber'], 'userId': 5,
+    'status': 'CANCELLED', 'paymentMethod': 'ONLINE', 'currency': 'LKR', 'grandTotal': '4850.00',
+    'placedAt': '2026-12-28T05:12:00Z', 'confirmedAt': '2026-12-28T05:15:00Z',
+    'shippedAt': None, 'deliveredAt': None, 'cancelledAt': '2026-12-28T05:20:00Z',
+    'cancellationReason': 'Customer requested cancellation',
+    'customerEmail': 'customer@example.com', 'customerName': 'Nimali Perera',
+}
+REFUND_FAILED = {
+    'id': 801, 'paymentId': 502, 'orderId': 801, 'amount': '4850.00', 'currency': 'LKR',
+    'mode': 'API', 'status': 'FAILED',
+    'reason': 'Order cancelled by admin: Customer requested cancellation',
+    'note': None, 'origin': 'ADMIN', 'providerReference': None, 'providerStatus': 'REJECTED',
+    'requestedByUserId': 4, 'confirmedByUserId': None, 'confirmedAt': None,
+    'createdAt': '2026-12-28T05:20:00Z', 'updatedAt': '2026-12-28T05:20:01Z',
+    'paymentProvider': 'FAKE', 'paymentProviderReference': PAYMENT_ONLINE_PAID['providerReference'],
+    'escalated': False, 'flagged': False,
+}
+REFUND_PROCESSING = dict(
+    REFUND_FAILED, id=802, status='PROCESSING', reason='Retry after rejected refund',
+    providerReference='FAKE-RF-0A1B2C3D4E5F60718293A4B5C6D7E8F9', providerStatus='ACCEPTED',
+    createdAt='2026-12-28T05:22:00Z', updatedAt='2026-12-28T05:22:00Z',
+)
+REFUND_COMPLETED = dict(
+    REFUND_PROCESSING, status='COMPLETED', providerStatus='CONFIRMED', note='Refund settled',
+    confirmedByUserId=4, confirmedAt='2026-12-28T05:25:00Z', updatedAt='2026-12-28T05:25:00Z',
+)
+PAYMENT_EVENT = {
+    'id': 951, 'provider': 'FAKE', 'providerEventId': 'fake-dedup-7a1c2e3d',
+    'eventType': 'PAYMENT_SUCCESS', 'signatureVerified': True,
+    'processingResult': 'PAYMENT_CONFIRMED',
+    'payload': '{"merchant_id":"1220000","order_id":"CD-20261228-ONL12345","status_code":"2"}',
+    'receivedAt': '2026-12-28T05:15:00Z', 'processedAt': '2026-12-28T05:15:00Z',
+}
+ADMIN_PAYMENT_SUMMARY = {
+    'id': 502, 'orderId': 801, 'orderNumber': ONLINE_ORDER['orderNumber'],
+    'customerEmail': 'customer@example.com', 'provider': 'FAKE',
+    'providerReference': PAYMENT_ONLINE_PAID['providerReference'], 'status': 'PAID',
+    'amount': '4850.00', 'currency': 'LKR', 'methodDetail': 'VISA',
+    'failureCode': None, 'failureMessage': None, 'paidAt': '2026-12-28T05:15:00Z',
+    'refundedAt': None, 'createdAt': '2026-12-28T05:12:00Z', 'updatedAt': '2026-12-28T05:20:01Z',
+    'stuck': False, 'refundPending': False, 'chargeback': False,
+}
+ADMIN_PAYMENT_DETAIL_FAILED_REFUND = dict(
+    ADMIN_PAYMENT_SUMMARY,
+    redirectUrl=PAYMENT_ONLINE_PENDING['redirectUrl'], providerRefundReference=None,
+    order=ADMIN_ORDER_SNAPSHOT, attempts=[PAYMENT_ONLINE_PAID], events=[PAYMENT_EVENT],
+    refunds=[dict(REFUND_FAILED, paymentProviderReference=PAYMENT_ONLINE_PAID['providerReference'])],
+)
+ADMIN_PAYMENT_DETAIL_REFUNDED = dict(
+    ADMIN_PAYMENT_DETAIL_FAILED_REFUND, status='REFUNDED',
+    providerRefundReference=REFUND_COMPLETED['providerReference'],
+    refundedAt='2026-12-28T05:25:00Z', updatedAt='2026-12-28T05:25:00Z',
+    refunds=[REFUND_FAILED, REFUND_COMPLETED],
+)
+ADMIN_PAYMENT_REFUND_PENDING = dict(
+    ADMIN_PAYMENT_SUMMARY, status='REFUND_PENDING', refundPending=True,
+)
+ADMIN_REFUND_DETAIL_FAILED = {
+    'refund': REFUND_FAILED,
+    'payment': dict(PAYMENT_ONLINE_PAID, methodDetail='VISA'),
+    'order': ADMIN_ORDER_SNAPSHOT,
+    'history': [
+        {'id': 3001, 'action': 'REFUND_REQUESTED', 'actorUserId': 4,
+         'actorEmail': 'admin@example.com', 'detail': '{"mode":"API","reasonCode":"ORDER_CANCELLED"}',
+         'createdAt': '2026-12-28T05:20:00Z'},
+        {'id': 3002, 'action': 'REFUND_REJECTED', 'actorUserId': None,
+         'actorEmail': None, 'detail': '{"providerStatus":"REJECTED"}',
+         'createdAt': '2026-12-28T05:20:01Z'},
+    ],
+}
+
+admin_fulfilment = []
+admin_fulfilment.append(p3_item(
+    'Add item for COD fulfilment order', 'POST', 'cart/items',
+    body={'variantId': '{{variantId}}', 'quantity': 1},
+    tests=js(
+        "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+        "pm.test('bag has one unit', function () { pm.expect(pm.response.json().totalQuantity).to.eql(1); });",
+    ),
+    examples=[('200 OK', 200, CART_ONE, 'application/json')],
+))
+admin_fulfilment.append(p3_item(
+    'Place COD order for fulfilment', 'POST', 'account/orders',
+    headers=[{'key': 'Idempotency-Key', 'value': '{{idempotencyKey}}'}],
+    prerequest=fresh_key_script('FULFIL', 'fulfilmentOrderKey'),
+    body={'shippingAddressId': '{{addressId}}', 'billingAddressId': None, 'paymentMethod': 'COD'},
+    tests=js(
+        "pm.test('status is 201 Created', function () { pm.response.to.have.status(201); });",
+        "const body = pm.response.json();",
+        "pm.test('is PROCESSING with a pending COD payment', function () {",
+        "  pm.expect(body.status).to.eql('PROCESSING');",
+        "  pm.expect(body.paymentMethod).to.eql('COD');",
+        "  pm.expect(body.payment.status).to.eql('PENDING');",
+        "});",
+        "pm.environment.set('fulfilmentOrderNumber', body.orderNumber);",
+        "pm.environment.set('fulfilmentPaymentId', String(body.payment.id));",
+    ),
+    examples=[('201 Created', 201, dict(COD_ORDER, orderNumber='CD-20261228-FUL12345'), 'application/json')],
+))
+admin_fulfilment.append(admin(
+    'Admin ship COD order (converts reservation to SALE)', 'POST', 'admin/orders/{{fulfilmentOrderNumber}}/ship',
+    body={'carrier': 'Lanka Post', 'trackingNumber': 'LP-123456789LK',
+          'trackingUrl': 'https://tracking.example.com/LP-123456789LK'},
+    tests=js(
+        "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+        "const body = pm.response.json();",
+        "pm.test('order is SHIPPED with tracking and SALE stock movement', function () {",
+        "  pm.expect(body.status).to.eql('SHIPPED');",
+        "  pm.expect(body.carrier).to.eql('Lanka Post');",
+        "  pm.expect(body.trackingNumber).to.eql('LP-123456789LK');",
+        "  pm.expect(body.shippedAt).to.not.be.null;",
+        "  pm.expect(body.stockMovements.some(function (m) { return m.type === 'SALE'; })).to.eql(true);",
+        "  const last = body.statusHistory[body.statusHistory.length - 1];",
+        "  pm.expect(last.toStatus).to.eql('SHIPPED');",
+        "});",
+    ),
+    examples=[('200 OK', 200, dict(
+        COD_ORDER, orderNumber='CD-20261228-FUL12345', status='SHIPPED',
+        shippedAt='2026-12-28T05:16:00Z', carrier='Lanka Post',
+        trackingNumber='LP-123456789LK', trackingUrl='https://tracking.example.com/LP-123456789LK',
+        customer={'userId': 5, 'email': 'customer@example.com', 'firstName': 'Nimali',
+                  'lastName': 'Perera', 'phone': '+94771234567'},
+        payments=[PAYMENT_COD], refunds=[],
+        stockMovements=[{'id': 902, 'variantId': 1, 'type': 'SALE', 'onHandDelta': -2,
+                         'reservedDelta': -2, 'reason': 'Shipped order CD-20261228-FUL12345',
+                         'actorUserId': 4, 'createdAt': '2026-12-28T05:16:00Z'}]),
+        'application/json')],
+))
+admin_fulfilment.append(admin(
+    'Admin deliver COD without cash confirmation returns 400', 'POST',
+    'admin/orders/{{fulfilmentOrderNumber}}/deliver',
+    body={'codCollected': False},
+    tests=js(
+        "pm.test('status is 400 Bad Request', function () { pm.response.to.have.status(400); });",
+        "const body = pm.response.json();",
+        "pm.test('returns VALIDATION_FAILED for codCollected', function () {",
+        "  pm.expect(body.code).to.eql('VALIDATION_FAILED');",
+        "  pm.expect(body.fieldErrors.some(function (f) { return f.field === 'codCollected'; })).to.eql(true);",
+        "});",
+    ),
+    examples=[('400 Bad Request', 400, problem(
+        'VALIDATION_FAILED', 'One or more fields are invalid.',
+        [{'field': 'codCollected', 'message': 'Confirm that the cash-on-delivery payment was collected before delivering.'}],
+        '/api/v1/admin/orders/CD-20261228-FUL12345/deliver'), 'application/problem+json')],
+))
+admin_fulfilment.append(admin(
+    'Admin deliver COD order with cash collected', 'POST',
+    'admin/orders/{{fulfilmentOrderNumber}}/deliver',
+    body={'codCollected': True},
+    tests=js(
+        "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+        "const body = pm.response.json();",
+        "pm.test('order is DELIVERED and COD payment is PAID with paidAt', function () {",
+        "  pm.expect(body.status).to.eql('DELIVERED');",
+        "  pm.expect(body.deliveredAt).to.not.be.null;",
+        "  const cod = body.payments.filter(function (p) { return p.provider === 'COD'; })[0];",
+        "  pm.expect(cod.status).to.eql('PAID');",
+        "  pm.expect(cod.paidAt).to.not.be.null;",
+        "});",
+    ),
+    examples=[('200 OK', 200, dict(
+        COD_ORDER, orderNumber='CD-20261228-FUL12345', status='DELIVERED',
+        shippedAt='2026-12-28T05:16:00Z', deliveredAt='2026-12-28T05:30:00Z',
+        carrier='Lanka Post', trackingNumber='LP-123456789LK',
+        customer={'userId': 5, 'email': 'customer@example.com', 'firstName': 'Nimali',
+                  'lastName': 'Perera', 'phone': '+94771234567'},
+        payments=[dict(PAYMENT_COD, status='PAID', paidAt='2026-12-28T05:30:00Z')],
+        refunds=[],
+        stockMovements=[{'id': 902, 'variantId': 1, 'type': 'SALE', 'onHandDelta': -2,
+                         'reservedDelta': -2, 'reason': 'Shipped order CD-20261228-FUL12345',
+                         'actorUserId': 4, 'createdAt': '2026-12-28T05:16:00Z'}]),
+        'application/json')],
+))
+admin_fulfilment.append(admin(
+    'Fake gateway script refund REJECTED', 'POST', 'fake-gateway/refunds/{{paymentReference}}/outcome',
+    body={'outcome': 'REJECTED'},
+    tests=js(
+        "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+        "const body = pm.response.json();",
+        "pm.test('scripts the next fake refund call to reject', function () {",
+        "  pm.expect(body.paymentReference).to.eql(pm.environment.get('paymentReference'));",
+        "  pm.expect(body.outcome).to.eql('REJECTED');",
+        "});",
+    ),
+    examples=[('200 OK', 200, {'paymentReference': '{{paymentReference}}', 'outcome': 'REJECTED',
+                               'message': 'Refund outcome scripted.'}, 'application/json')],
+    description='Local fake adapter only. The next fake refund for this payment reference returns REJECTED so the admin cancellation rejection path can be demonstrated.',
+))
+admin_fulfilment.append(admin(
+    'Admin cancel paid online order (rejected refund returns payment to PAID)', 'POST',
+    'admin/orders/{{onlineOrderNumber}}/cancel',
+    body={'reason': 'Customer requested cancellation'},
+    tests=js(
+        "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+        "const body = pm.response.json();",
+        "pm.test('order is CANCELLED and the rejected refund left payment PAID', function () {",
+        "  pm.expect(body.status).to.eql('CANCELLED');",
+        "  pm.expect(body.cancellationReason).to.eql('Customer requested cancellation');",
+        "  pm.expect(body.refunds.length).to.be.at.least(1);",
+        "  const refund = body.refunds[body.refunds.length - 1];",
+        "  pm.expect(refund.origin).to.eql('ADMIN');",
+        "  pm.expect(refund.mode).to.eql('API');",
+        "  pm.expect(refund.status).to.eql('FAILED');",
+        "  pm.expect(refund.providerStatus).to.eql('REJECTED');",
+        "  const online = body.payments.filter(function (p) { return p.provider === 'FAKE'; }).slice(-1)[0];",
+        "  pm.expect(online.status).to.eql('PAID');",
+        "  pm.environment.set('refundFailedId', String(refund.id));",
+        "  pm.environment.set('refundPaymentId', String(refund.paymentId));",
+        "  pm.environment.set('refundPaymentReference', online.providerReference);",
+        "});",
+    ),
+    examples=[('200 OK', 200, dict(
+        ONLINE_ORDER_PAID, status='CANCELLED', cancelledAt='2026-12-28T05:20:00Z',
+        cancellationReason='Customer requested cancellation',
+        customer={'userId': 5, 'email': 'customer@example.com', 'firstName': 'Nimali',
+                  'lastName': 'Perera', 'phone': '+94771234567'},
+        payments=[PAYMENT_ONLINE_PAID], refunds=[REFUND_FAILED],
+        stockMovements=[{'id': 903, 'variantId': 1, 'type': 'RELEASE', 'onHandDelta': 0,
+                         'reservedDelta': -1, 'reason': 'Cancelled by admin for order CD-20261228-ONL12345',
+                         'actorUserId': 4, 'createdAt': '2026-12-28T05:20:00Z'}]),
+        'application/json')],
+    description='Cancelling a paid online order starts an ADMIN-origin refund after commit. Because the fake gateway was scripted REJECTED, the refund is FAILED and the payment returns to PAID so an admin retry with a fresh Idempotency-Key is possible.',
+))
+
+admin_payments = []
+admin_payments.append(admin(
+    'Admin list payments', 'GET', 'admin/payments', query=[('page', '1'), ('pageSize', '20')],
+    tests=js(
+        "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+        "const body = pm.response.json();",
+        "pm.test('returns a paged list with stuck and refundPending flags', function () {",
+        "  pm.expect(body.items).to.be.an('array');",
+        "  pm.expect(body.page).to.eql(1);",
+        "  body.items.forEach(function (p) {",
+        "    pm.expect(p).to.have.property('stuck');",
+        "    pm.expect(p).to.have.property('refundPending');",
+        "    pm.expect(p).to.have.property('chargeback');",
+        "  });",
+        "});",
+    ),
+    examples=[('200 OK', 200, {'items': [ADMIN_PAYMENT_SUMMARY], 'page': 1, 'pageSize': 20,
+                               'totalItems': 1, 'totalPages': 1}, 'application/json')],
+))
+admin_payments.append(admin(
+    'Admin filtered payments (provider, status, q)', 'GET', 'admin/payments',
+    query=[('status', 'PAID'), ('provider', 'FAKE'), ('q', '{{onlineOrderNumber}}'),
+           ('page', '1'), ('pageSize', '10')],
+    tests=js(
+        "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+        "pm.test('returns only matching FLAT/PAID attempts', function () {",
+        "  pm.expect(pm.response.json().items.every(function (p) { return p.status === 'PAID'; })).to.eql(true);",
+        "});",
+    ),
+    examples=[('200 OK', 200, {'items': [ADMIN_PAYMENT_SUMMARY], 'page': 1, 'pageSize': 10,
+                               'totalItems': 1, 'totalPages': 1}, 'application/json')],
+))
+admin_payments.append(admin(
+    'Admin refund-pending flag filter', 'GET', 'admin/payments',
+    query=[('refund-pending', 'true'), ('page', '1'), ('pageSize', '10')],
+    tests=js(
+        "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+        "const body = pm.response.json();",
+        "pm.test('every returned payment is flagged refundPending', function () {",
+        "  pm.expect(body.items).to.be.an('array');",
+        "  pm.expect(body.items.every(function (p) { return p.refundPending === true; })).to.eql(true);",
+        "});",
+    ),
+    examples=[('200 OK', 200, {'items': [ADMIN_PAYMENT_REFUND_PENDING], 'page': 1, 'pageSize': 10,
+                               'totalItems': 1, 'totalPages': 1}, 'application/json')],
+))
+admin_payments.append(admin(
+    'Admin invalid payment status filter returns 400', 'GET', 'admin/payments', query=[('status', 'BOGUS')],
+    tests=js(
+        "pm.test('status is 400 Bad Request', function () { pm.response.to.have.status(400); });",
+        "pm.test('returns VALIDATION_FAILED', function () { pm.expect(pm.response.json().code).to.eql('VALIDATION_FAILED'); });",
+    ),
+    examples=[('400 Bad Request', 400, problem('VALIDATION_FAILED', 'One or more fields are invalid.',
+        [{'field': 'status', 'message': 'Unsupported payment status.'}], '/api/v1/admin/payments'),
+        'application/problem+json')],
+))
+admin_payments.append(admin(
+    'Admin payment detail', 'GET', 'admin/payments/{{refundPaymentId}}',
+    tests=js(
+        "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+        "const body = pm.response.json();",
+        "pm.test('detail has order summary, attempts, events and refunds', function () {",
+        "  pm.expect(body.order.orderNumber).to.eql(pm.environment.get('onlineOrderNumber'));",
+        "  pm.expect(body.order.status).to.eql('CANCELLED');",
+        "  pm.expect(body.attempts.length).to.be.at.least(1);",
+        "  pm.expect(body.events.length).to.be.at.least(1);",
+        "  pm.expect(body.refunds.length).to.be.at.least(1);",
+        "  pm.expect(body.refunds[0].status).to.eql('FAILED');",
+        "  pm.expect(body.status).to.eql('PAID');",
+        "});",
+    ),
+    examples=[('200 OK', 200, ADMIN_PAYMENT_DETAIL_FAILED_REFUND, 'application/json')],
+))
+admin_payments.append(admin(
+    'Admin unknown payment returns 404', 'GET', 'admin/payments/999999',
+    tests=js(
+        "pm.test('status is 404 Not Found', function () { pm.response.to.have.status(404); });",
+        "pm.test('returns RESOURCE_NOT_FOUND', function () { pm.expect(pm.response.json().code).to.eql('RESOURCE_NOT_FOUND'); });",
+    ),
+    examples=[('404 Not Found', 404, problem('RESOURCE_NOT_FOUND', 'The payment does not exist.', None,
+                                             '/api/v1/admin/payments/999999'), 'application/problem+json')],
+))
+
+refunds = []
+refunds.append(admin(
+    'Admin list refunds', 'GET', 'admin/refunds', query=[('page', '1'), ('pageSize', '20')],
+    tests=js(
+        "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+        "const body = pm.response.json();",
+        "pm.test('returns a paged refund list', function () {",
+        "  pm.expect(body.items).to.be.an('array');",
+        "  pm.expect(body.page).to.eql(1);",
+        "});",
+    ),
+    examples=[('200 OK', 200, {'items': [REFUND_FAILED], 'page': 1, 'pageSize': 20,
+                               'totalItems': 1, 'totalPages': 1}, 'application/json')],
+))
+refunds.append(admin(
+    'Admin filtered refunds (API, FAILED)', 'GET', 'admin/refunds',
+    query=[('status', 'FAILED'), ('mode', 'API'), ('page', '1'), ('pageSize', '10')],
+    tests=js(
+        "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+        "const body = pm.response.json();",
+        "pm.test('every refund matches the API/FAILED filter', function () {",
+        "  pm.expect(body.items.every(function (r) { return r.mode === 'API' && r.status === 'FAILED'; })).to.eql(true);",
+        "});",
+    ),
+    examples=[('200 OK', 200, {'items': [REFUND_FAILED], 'page': 1, 'pageSize': 10,
+                               'totalItems': 1, 'totalPages': 1}, 'application/json')],
+))
+refunds.append(admin(
+    'Admin refund detail', 'GET', 'admin/refunds/{{refundFailedId}}',
+    tests=js(
+        "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+        "const body = pm.response.json();",
+        "pm.test('detail shows the rejected refund, payment back to PAID and audit history', function () {",
+        "  pm.expect(String(body.refund.id)).to.eql(pm.environment.get('refundFailedId'));",
+        "  pm.expect(body.refund.status).to.eql('FAILED');",
+        "  pm.expect(body.refund.origin).to.eql('ADMIN');",
+        "  pm.expect(body.payment.status).to.eql('PAID');",
+        "  pm.expect(body.order.status).to.eql('CANCELLED');",
+        "  pm.expect(body.history.some(function (h) { return h.action === 'REFUND_REJECTED'; })).to.eql(true);",
+        "});",
+    ),
+    examples=[('200 OK', 200, ADMIN_REFUND_DETAIL_FAILED, 'application/json')],
+))
+refunds.append(p3_item(
+    'Admin partial refund returns 422', 'POST', 'admin/payments/{{refundPaymentId}}/refunds',
+    headers=[{'key': 'Idempotency-Key', 'value': '{{refundPartialKey}}'}],
+    prerequest=fresh_key_script('RFPART', 'refundPartialKey'),
+    body={'reason': 'Partial request', 'amount': '1.00'},
+    tests=js(
+        "pm.test('status is 422 Unprocessable Entity', function () { pm.response.to.have.status(422); });",
+        "const body = pm.response.json();",
+        "pm.test('rejects partial refunds explicitly', function () {",
+        "  pm.expect(body.code).to.eql('PARTIAL_REFUND_UNSUPPORTED');",
+        "});",
+    ),
+    examples=[('422 Unprocessable Entity', 422, problem('PARTIAL_REFUND_UNSUPPORTED',
+        'Only full refunds are supported for online payments.', None,
+        '/api/v1/admin/payments/502/refunds'), 'application/problem+json')],
+    description='Phase 4A supports full refunds only. The Idempotency-Key is generated at runtime and never stored.',
+))
+retry_key_script = js(
+    "if (!pm.environment.get('refundRetryKey')) {",
+    "  pm.environment.set('refundRetryKey', 'RFRETRY-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8));",
+    "}",
+)
+refunds.append(p3_item(
+    'Admin retry full refund with fresh Idempotency-Key', 'POST', 'admin/payments/{{refundPaymentId}}/refunds',
+    headers=[{'key': 'Idempotency-Key', 'value': '{{refundRetryKey}}'}],
+    prerequest=retry_key_script,
+    body={'reason': 'Retry after rejected refund'},
+    tests=js(
+        "pm.test('status is 202 Accepted', function () { pm.response.to.have.status(202); });",
+        "const body = pm.response.json();",
+        "pm.test('creates a fresh PROCESSING API refund for the full amount', function () {",
+        "  pm.expect(body.status).to.eql('PROCESSING');",
+        "  pm.expect(body.mode).to.eql('API');",
+        "  pm.expect(body.origin).to.eql('ADMIN');",
+        "  pm.expect(String(body.paymentId)).to.eql(pm.environment.get('refundPaymentId'));",
+        "  pm.expect(body.amount).to.eql('4850.00');",
+        "});",
+        "pm.environment.set('retryRefundId', String(body.id));",
+    ),
+    examples=[('202 Accepted', 202, REFUND_PROCESSING, 'application/json')],
+    description='The admin retry uses a new Idempotency-Key generated when the retry action opens; the original cancelled refund key is never reused. The fake gateway default ACCEPTED outcome leaves the refund PROCESSING with payment REFUND_PENDING.',
+))
+refunds.append(p3_item(
+    'Admin replay same refund key and payload', 'POST', 'admin/payments/{{refundPaymentId}}/refunds',
+    headers=[{'key': 'Idempotency-Key', 'value': '{{refundRetryKey}}'}],
+    body={'reason': 'Retry after rejected refund'},
+    tests=js(
+        "pm.test('status is 202 Accepted (original refund replayed)', function () { pm.response.to.have.status(202); });",
+        "const body = pm.response.json();",
+        "pm.test('returns the same refund without creating a second record', function () {",
+        "  pm.expect(String(body.id)).to.eql(pm.environment.get('retryRefundId'));",
+        "  pm.expect(body.status).to.eql('PROCESSING');",
+        "});",
+    ),
+    examples=[('202 Accepted (replay)', 202, REFUND_PROCESSING, 'application/json')],
+))
+refunds.append(p3_item(
+    'Admin reuse refund key with different payload returns 409', 'POST', 'admin/payments/{{refundPaymentId}}/refunds',
+    headers=[{'key': 'Idempotency-Key', 'value': '{{refundRetryKey}}'}],
+    body={'reason': 'Different payload with same key'},
+    tests=js(
+        "pm.test('status is 409 Conflict', function () { pm.response.to.have.status(409); });",
+        "pm.test('returns IDEMPOTENCY_KEY_REUSED', function () { pm.expect(pm.response.json().code).to.eql('IDEMPOTENCY_KEY_REUSED'); });",
+    ),
+    examples=[('409 Conflict', 409, problem('IDEMPOTENCY_KEY_REUSED',
+        'This Idempotency-Key was already used with a different request payload.', None,
+        '/api/v1/admin/payments/502/refunds'), 'application/problem+json')],
+))
+refunds.append(admin(
+    'Admin confirm refund', 'POST', 'admin/refunds/{{retryRefundId}}/confirm',
+    body={'note': 'Refund settled'},
+    tests=js(
+        "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+        "const body = pm.response.json();",
+        "pm.test('refund is COMPLETED with confirmation metadata', function () {",
+        "  pm.expect(String(body.id)).to.eql(pm.environment.get('retryRefundId'));",
+        "  pm.expect(body.status).to.eql('COMPLETED');",
+        "  pm.expect(body.confirmedAt).to.not.be.null;",
+        "  pm.expect(body.confirmedByUserId).to.not.be.null;",
+        "});",
+    ),
+    examples=[('200 OK', 200, REFUND_COMPLETED, 'application/json')],
+))
+refunds.append(admin(
+    'Admin confirm refund again returns 409', 'POST', 'admin/refunds/{{retryRefundId}}/confirm',
+    body={'note': 'Duplicate'},
+    tests=js(
+        "pm.test('status is 409 Conflict', function () { pm.response.to.have.status(409); });",
+        "pm.test('returns INVALID_STATE_TRANSITION', function () { pm.expect(pm.response.json().code).to.eql('INVALID_STATE_TRANSITION'); });",
+    ),
+    examples=[('409 Conflict', 409, problem('INVALID_STATE_TRANSITION',
+        'A completed refund cannot be confirmed again.', None,
+        '/api/v1/admin/refunds/802/confirm'), 'application/problem+json')],
+))
+refunds.append(admin(
+    'Admin payment detail after refund', 'GET', 'admin/payments/{{refundPaymentId}}',
+    tests=js(
+        "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+        "const body = pm.response.json();",
+        "pm.test('payment is REFUNDED and refunds include the completed retry', function () {",
+        "  pm.expect(body.status).to.eql('REFUNDED');",
+        "  pm.expect(body.refundPending).to.eql(false);",
+        "  pm.expect(body.refundedAt).to.not.be.null;",
+        "  pm.expect(body.refunds.some(function (r) { return r.status === 'COMPLETED' && String(r.id) === pm.environment.get('retryRefundId'); })).to.eql(true);",
+        "});",
+    ),
+    examples=[('200 OK', 200, ADMIN_PAYMENT_DETAIL_REFUNDED, 'application/json')],
+))
+refunds.append(admin(
+    'Admin cancel completed refund returns 409', 'POST', 'admin/refunds/{{retryRefundId}}/cancel',
+    body={'note': 'Too late'},
+    tests=js(
+        "pm.test('status is 409 Conflict', function () { pm.response.to.have.status(409); });",
+        "pm.test('returns INVALID_STATE_TRANSITION', function () { pm.expect(pm.response.json().code).to.eql('INVALID_STATE_TRANSITION'); });",
+    ),
+    examples=[('409 Conflict', 409, problem('INVALID_STATE_TRANSITION',
+        'Only a REQUESTED or MANUAL_PENDING refund can be cancelled.', None,
+        '/api/v1/admin/refunds/802/cancel'), 'application/problem+json')],
 ))
 
 webhooks = []
@@ -1603,8 +2079,23 @@ checkout_folder = OrderedDict([
 ])
 admin_orders_folder = OrderedDict([
     ('name', 'Admin Orders'),
-    ('description', 'Read-only admin order queue and detail (Section 7.14). Requires an ADMIN access token from Authentication > Login. Shipping, delivery and admin cancellation are Phase 4 carry-overs.'),
+    ('description', 'Admin order queue and detail (Sections 7.14 and 10.6). Requires an ADMIN access token from Authentication > Login. Phase 4A adds the Admin Fulfilment folder for shipping, delivery and cancellation.'),
     ('item', admin_orders),
+])
+admin_fulfilment_folder = OrderedDict([
+    ('name', 'Admin Fulfilment'),
+    ('description', 'Admin ship (reservations converted to SALE), COD deliver with required cash-collected confirmation, and cancellation of a paid online order with a rejected refund retry path (Sections 7.14, 9.6 and 9.7). Requires an ADMIN access token and the local fake gateway. Saves fulfilmentOrderNumber, refundFailedId, refundPaymentId and refundPaymentReference.'),
+    ('item', admin_fulfilment),
+])
+admin_payments_folder = OrderedDict([
+    ('name', 'Admin Payments'),
+    ('description', 'Admin payment monitoring list with status/provider/date/q/stuck/refund-pending filters and payment detail with order summary, attempts, processed webhook event timeline and refunds (Sections 7.15 and 9.8). Requires an ADMIN access token.'),
+    ('item', admin_payments),
+])
+refunds_folder = OrderedDict([
+    ('name', 'Refunds'),
+    ('description', 'Admin refund list, detail, partial-refund 422 guard, full refund retry with a fresh Idempotency-Key, same-key replay and key-reuse 409, confirmation and completed-refund cancellation guard (Section 7.15). Requires an ADMIN access token. Tokens and Idempotency-Keys are generated at runtime, never stored.'),
+    ('item', refunds),
 ])
 webhooks_folder = OrderedDict([
     ('name', 'Payment webhooks'),
@@ -1624,22 +2115,25 @@ inventory_folder = OrderedDict([
 ])
 
 # Replace existing generated folders; keep stable order.
-managed = ('Addresses', 'Cart', 'Checkout and Orders', 'Admin Orders', 'Payment webhooks',
-           'Catalogue', 'Inventory')
+managed = ('Addresses', 'Cart', 'Checkout and Orders', 'Admin Orders', 'Admin Fulfilment',
+           'Admin Payments', 'Refunds', 'Payment webhooks', 'Catalogue', 'Inventory')
 col['item'] = [f for f in col['item'] if f['name'] not in managed]
 col['item'].extend([addresses_folder, cart_folder, checkout_folder, admin_orders_folder,
+                    admin_fulfilment_folder, admin_payments_folder, refunds_folder,
                     webhooks_folder, catalogue_folder, inventory_folder])
 order = ['Authentication', 'Account', 'Addresses', 'Cart', 'Checkout and Orders',
-         'Admin Orders', 'Payment webhooks', 'Catalogue', 'Inventory', 'Health']
+         'Admin Orders', 'Admin Fulfilment', 'Admin Payments', 'Refunds',
+         'Payment webhooks', 'Catalogue', 'Inventory', 'Health']
 col['item'].sort(key=lambda f: order.index(f['name']) if f['name'] in order else 99)
 
 col['info']['description'] = (
     'Couzy Drezz API workspace for Phase 1 identity, Phase 2 catalogue, media and inventory, '
-    'and Phase 3 cart, addresses, checkout, orders, payments, admin orders and webhooks. '
+    'Phase 3 cart, addresses, checkout, orders, payments, admin orders and webhooks, and '
+    'Phase 4A admin fulfilment, payment administration and refunds against the fake gateway. '
     'Tokens, cookies and credentials are supplied through environment or runtime variables, never stored in this collection. '
     'Folders are organised per module: Authentication, Account, Addresses, Cart, Checkout and Orders, '
-    'Admin Orders, Payment webhooks, Catalogue, Inventory and Health. '
-    'Run Authentication > Login with an ADMIN account before Catalogue, Inventory and Admin Orders, and with a '
+    'Admin Orders, Admin Fulfilment, Admin Payments, Refunds, Payment webhooks, Catalogue, Inventory and Health. '
+    'Run Authentication > Login with an ADMIN account before Catalogue, Inventory, Admin Orders, Admin Fulfilment, Admin Payments and Refunds, and with a '
     'CUSTOMER account before Addresses, Cart and Checkout and Orders: Login saves accessToken at runtime. '
     'The refresh token travels only in the HttpOnly refresh_token cookie; refresh and logout additionally require X-Requested-With and an allowlisted Origin. '
     'The signed webhook replay computes md5sig at runtime from fakeMerchantSecret in the local Postman environment.'

@@ -117,6 +117,47 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<PaymentAttemptView> findPendingOlderThan(java.time.Instant cutoff, int limit) {
+        int bounded = Math.max(1, Math.min(limit, 200));
+        return paymentRepository
+                .findPendingOlderThan(cutoff, org.springframework.data.domain.PageRequest.of(0, bounded))
+                .stream()
+                .map(PaymentServiceImpl::toView)
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public boolean confirmCodPayment(long orderId, Instant paidAt) {
+        PaymentEntity payment = paymentRepository
+                .findFirstByOrderIdAndProviderOrderByCreatedAtDescIdDesc(orderId, PaymentEntity.PROVIDER_COD)
+                .orElseThrow(() -> invalidTransition("This order has no cash-on-delivery payment."));
+        if (PaymentEntity.STATUS_PAID.equals(payment.getStatus())) {
+            return false;
+        }
+        stateMachine.assertTransition(payment.getStatus(), PaymentEntity.STATUS_PAID);
+        payment.markPaid(paidAt == null ? clock.instant() : paidAt);
+        paymentRepository.saveAndFlush(payment);
+        return true;
+    }
+
+    @Override
+    @Transactional
+    public boolean cancelCodPayment(long orderId, Instant now) {
+        PaymentEntity payment = paymentRepository
+                .findFirstByOrderIdAndProviderOrderByCreatedAtDescIdDesc(orderId, PaymentEntity.PROVIDER_COD)
+                .orElseThrow(() -> invalidTransition("This order has no cash-on-delivery payment."));
+        if (PaymentEntity.STATUS_CANCELLED.equals(payment.getStatus())) {
+            return false;
+        }
+        stateMachine.assertTransition(payment.getStatus(), PaymentEntity.STATUS_CANCELLED);
+        payment.markCancelled(now == null ? clock.instant() : now);
+        paymentRepository.saveAndFlush(payment);
+        return true;
+    }
+
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public int cancelPendingAttempts(long orderId) {
         List<PaymentEntity> pending = paymentRepository.findPendingForUpdate(orderId);
@@ -151,6 +192,11 @@ public class PaymentServiceImpl implements PaymentService {
                 payment.getCreatedAt(),
                 payment.getUpdatedAt(),
                 payment.getVersion());
+    }
+
+    private static ApiException invalidTransition(String detail) {
+        return new ApiException(
+                HttpStatus.CONFLICT, "INVALID_STATE_TRANSITION", "Invalid state transition", detail);
     }
 
     private static ApiException idempotencyReused() {

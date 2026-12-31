@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "5b1f5a18-6a4c-4d5a-9d3e-1f2a7c9b0e11",
     "name": "Couzy Drezz",
-    "description": "Couzy Drezz API workspace for Phase 1 identity, Phase 2 catalogue, media and inventory, and Phase 3 cart, addresses, checkout, orders, payments, admin orders and webhooks. Tokens, cookies and credentials are supplied through environment or runtime variables, never stored in this collection. Folders are organised per module: Authentication, Account, Addresses, Cart, Checkout and Orders, Admin Orders, Payment webhooks, Catalogue, Inventory and Health. Run Authentication > Login with an ADMIN account before Catalogue, Inventory and Admin Orders, and with a CUSTOMER account before Addresses, Cart and Checkout and Orders: Login saves accessToken at runtime. The refresh token travels only in the HttpOnly refresh_token cookie; refresh and logout additionally require X-Requested-With and an allowlisted Origin. The signed webhook replay computes md5sig at runtime from fakeMerchantSecret in the local Postman environment.",
+    "description": "Couzy Drezz API workspace for Phase 1 identity, Phase 2 catalogue, media and inventory, Phase 3 cart, addresses, checkout, orders, payments, admin orders and webhooks, and Phase 4A admin fulfilment, payment administration and refunds against the fake gateway. Tokens, cookies and credentials are supplied through environment or runtime variables, never stored in this collection. Folders are organised per module: Authentication, Account, Addresses, Cart, Checkout and Orders, Admin Orders, Admin Fulfilment, Admin Payments, Refunds, Payment webhooks, Catalogue, Inventory and Health. Run Authentication > Login with an ADMIN account before Catalogue, Inventory, Admin Orders, Admin Fulfilment, Admin Payments and Refunds, and with a CUSTOMER account before Addresses, Cart and Checkout and Orders: Login saves accessToken at runtime. The refresh token travels only in the HttpOnly refresh_token cookie; refresh and logout additionally require X-Requested-With and an allowlisted Origin. The signed webhook replay computes md5sig at runtime from fakeMerchantSecret in the local Postman environment.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -3788,7 +3788,7 @@
     },
     {
       "name": "Admin Orders",
-      "description": "Read-only admin order queue and detail (Section 7.14). Requires an ADMIN access token from Authentication > Login. Shipping, delivery and admin cancellation are Phase 4 carry-overs.",
+      "description": "Admin order queue and detail (Sections 7.14 and 10.6). Requires an ADMIN access token from Authentication > Login. Phase 4A adds the Admin Fulfilment folder for shipping, delivery and cancellation.",
       "item": [
         {
           "name": "Admin default order queue (PROCESSING, oldest first)",
@@ -3810,7 +3810,7 @@
           ],
           "request": {
             "method": "GET",
-            "description": "Requires an ADMIN access token from Authentication > Login. Read-only in Phase 3; shipping, delivery and admin cancellation arrive in Phase 4.",
+            "description": "Requires an ADMIN access token from Authentication > Login. Phase 4A adds shipment, delivery and admin cancellation in the Admin Fulfilment folder.",
             "header": [
               {
                 "key": "Authorization",
@@ -3845,7 +3845,7 @@
               "name": "200 OK",
               "originalRequest": {
                 "method": "GET",
-                "description": "Requires an ADMIN access token from Authentication > Login. Read-only in Phase 3; shipping, delivery and admin cancellation arrive in Phase 4.",
+                "description": "Requires an ADMIN access token from Authentication > Login. Phase 4A adds shipment, delivery and admin cancellation in the Admin Fulfilment folder.",
                 "header": [
                   {
                     "key": "Authorization",
@@ -4255,6 +4255,2407 @@
               ],
               "cookie": [],
               "body": "{\n  \"type\": \"https://couzydrezz.example/problems/validation-failed\",\n  \"title\": \"Validation Failed\",\n  \"status\": 400,\n  \"detail\": \"One or more fields are invalid.\",\n  \"instance\": \"/api/v1/admin/orders\",\n  \"code\": \"VALIDATION_FAILED\",\n  \"fieldErrors\": [\n    {\n      \"field\": \"status\",\n      \"message\": \"Status filter is invalid.\"\n    }\n  ]\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Admin Fulfilment",
+      "description": "Admin ship (reservations converted to SALE), COD deliver with required cash-collected confirmation, and cancellation of a paid online order with a rejected refund retry path (Sections 7.14, 9.6 and 9.7). Requires an ADMIN access token and the local fake gateway. Saves fulfilmentOrderNumber, refundFailedId, refundPaymentId and refundPaymentReference.",
+      "item": [
+        {
+          "name": "Add item for COD fulfilment order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('bag has one unit', function () { pm.expect(pm.response.json().totalQuantity).to.eql(1); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/cart/items",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "cart",
+                "items"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"variantId\": \"{{variantId}}\",\n  \"quantity\": 1\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/cart/items",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "cart",
+                    "items"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"variantId\": \"{{variantId}}\",\n  \"quantity\": 1\n}"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"items\": [\n    {\n      \"variantId\": 1,\n      \"productId\": 10,\n      \"productName\": \"Postman Dress\",\n      \"productSlug\": \"postman-dress\",\n      \"variantSku\": \"CD-PM-10\",\n      \"colorName\": \"Blush\",\n      \"sizeLabel\": \"M\",\n      \"imageUrl\": null,\n      \"unitPrice\": \"4500.00\",\n      \"quantity\": 1,\n      \"lineTotal\": \"4500.00\",\n      \"availability\": \"OK\",\n      \"availableQuantity\": 4\n    }\n  ],\n  \"subtotal\": \"4500.00\",\n  \"currency\": \"LKR\",\n  \"totalQuantity\": 1\n}"
+            }
+          ]
+        },
+        {
+          "name": "Place COD order for fulfilment",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('fulfilmentOrderKey', 'FULFIL-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8));",
+                  "pm.environment.set('idempotencyKey', pm.environment.get('fulfilmentOrderKey'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201 Created', function () { pm.response.to.have.status(201); });",
+                  "const body = pm.response.json();",
+                  "pm.test('is PROCESSING with a pending COD payment', function () {",
+                  "  pm.expect(body.status).to.eql('PROCESSING');",
+                  "  pm.expect(body.paymentMethod).to.eql('COD');",
+                  "  pm.expect(body.payment.status).to.eql('PENDING');",
+                  "});",
+                  "pm.environment.set('fulfilmentOrderNumber', body.orderNumber);",
+                  "pm.environment.set('fulfilmentPaymentId', String(body.payment.id));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/account/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "account",
+                "orders"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"shippingAddressId\": \"{{addressId}}\",\n  \"billingAddressId\": null,\n  \"paymentMethod\": \"COD\"\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{idempotencyKey}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/account/orders",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "account",
+                    "orders"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"shippingAddressId\": \"{{addressId}}\",\n  \"billingAddressId\": null,\n  \"paymentMethod\": \"COD\"\n}"
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"orderNumber\": \"CD-20261228-FUL12345\",\n  \"status\": \"PROCESSING\",\n  \"paymentMethod\": \"COD\",\n  \"currency\": \"LKR\",\n  \"subtotal\": \"9000.00\",\n  \"shippingFee\": \"350.00\",\n  \"taxTotal\": \"0.00\",\n  \"discountTotal\": \"0.00\",\n  \"grandTotal\": \"9350.00\",\n  \"placedAt\": \"2026-12-28T05:10:00Z\",\n  \"confirmedAt\": \"2026-12-28T05:10:00Z\",\n  \"shippedAt\": null,\n  \"deliveredAt\": null,\n  \"cancelledAt\": null,\n  \"cancellationReason\": null,\n  \"stockReservedUntil\": null,\n  \"carrier\": null,\n  \"trackingNumber\": null,\n  \"trackingUrl\": null,\n  \"shippingAddress\": {\n    \"recipientName\": \"Nimali Perera\",\n    \"phone\": \"+94771234567\",\n    \"line1\": \"12 Temple Road\",\n    \"line2\": null,\n    \"province\": \"Western\",\n    \"district\": \"Colombo\",\n    \"city\": \"Colombo\",\n    \"postalCode\": \"00100\",\n    \"countryCode\": \"LK\"\n  },\n  \"billingAddress\": null,\n  \"items\": [\n    {\n      \"id\": 701,\n      \"variantId\": 1,\n      \"productName\": \"Postman Dress\",\n      \"productSlug\": \"postman-dress\",\n      \"variantSku\": \"CD-PM-10\",\n      \"colorName\": \"Blush\",\n      \"sizeLabel\": \"M\",\n      \"imageUrl\": null,\n      \"unitPrice\": \"4500.00\",\n      \"quantity\": 2,\n      \"lineTotal\": \"9000.00\",\n      \"reviewEligible\": false\n    }\n  ],\n  \"statusHistory\": [\n    {\n      \"fromStatus\": null,\n      \"toStatus\": \"PROCESSING\",\n      \"changedByUserId\": 5,\n      \"note\": \"Cash on delivery order placed.\",\n      \"createdAt\": \"2026-12-28T05:10:00Z\"\n    }\n  ],\n  \"payment\": {\n    \"id\": 501,\n    \"provider\": \"COD\",\n    \"providerReference\": \"COD-501\",\n    \"status\": \"PENDING\",\n    \"amount\": \"9350.00\",\n    \"currency\": \"LKR\",\n    \"methodDetail\": \"CASH_ON_DELIVERY\",\n    \"redirectUrl\": null,\n    \"failureCode\": null,\n    \"failureMessage\": null,\n    \"paidAt\": null,\n    \"refundedAt\": null,\n    \"createdAt\": \"2026-12-28T05:10:00Z\",\n    \"updatedAt\": \"2026-12-28T05:10:00Z\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Admin ship COD order (converts reservation to SALE)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('order is SHIPPED with tracking and SALE stock movement', function () {",
+                  "  pm.expect(body.status).to.eql('SHIPPED');",
+                  "  pm.expect(body.carrier).to.eql('Lanka Post');",
+                  "  pm.expect(body.trackingNumber).to.eql('LP-123456789LK');",
+                  "  pm.expect(body.shippedAt).to.not.be.null;",
+                  "  pm.expect(body.stockMovements.some(function (m) { return m.type === 'SALE'; })).to.eql(true);",
+                  "  const last = body.statusHistory[body.statusHistory.length - 1];",
+                  "  pm.expect(last.toStatus).to.eql('SHIPPED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/orders/{{fulfilmentOrderNumber}}/ship",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "orders",
+                "{{fulfilmentOrderNumber}}",
+                "ship"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"carrier\": \"Lanka Post\",\n  \"trackingNumber\": \"LP-123456789LK\",\n  \"trackingUrl\": \"https://tracking.example.com/LP-123456789LK\"\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/orders/{{fulfilmentOrderNumber}}/ship",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "orders",
+                    "{{fulfilmentOrderNumber}}",
+                    "ship"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"carrier\": \"Lanka Post\",\n  \"trackingNumber\": \"LP-123456789LK\",\n  \"trackingUrl\": \"https://tracking.example.com/LP-123456789LK\"\n}"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"orderNumber\": \"CD-20261228-FUL12345\",\n  \"status\": \"SHIPPED\",\n  \"paymentMethod\": \"COD\",\n  \"currency\": \"LKR\",\n  \"subtotal\": \"9000.00\",\n  \"shippingFee\": \"350.00\",\n  \"taxTotal\": \"0.00\",\n  \"discountTotal\": \"0.00\",\n  \"grandTotal\": \"9350.00\",\n  \"placedAt\": \"2026-12-28T05:10:00Z\",\n  \"confirmedAt\": \"2026-12-28T05:10:00Z\",\n  \"shippedAt\": \"2026-12-28T05:16:00Z\",\n  \"deliveredAt\": null,\n  \"cancelledAt\": null,\n  \"cancellationReason\": null,\n  \"stockReservedUntil\": null,\n  \"carrier\": \"Lanka Post\",\n  \"trackingNumber\": \"LP-123456789LK\",\n  \"trackingUrl\": \"https://tracking.example.com/LP-123456789LK\",\n  \"shippingAddress\": {\n    \"recipientName\": \"Nimali Perera\",\n    \"phone\": \"+94771234567\",\n    \"line1\": \"12 Temple Road\",\n    \"line2\": null,\n    \"province\": \"Western\",\n    \"district\": \"Colombo\",\n    \"city\": \"Colombo\",\n    \"postalCode\": \"00100\",\n    \"countryCode\": \"LK\"\n  },\n  \"billingAddress\": null,\n  \"items\": [\n    {\n      \"id\": 701,\n      \"variantId\": 1,\n      \"productName\": \"Postman Dress\",\n      \"productSlug\": \"postman-dress\",\n      \"variantSku\": \"CD-PM-10\",\n      \"colorName\": \"Blush\",\n      \"sizeLabel\": \"M\",\n      \"imageUrl\": null,\n      \"unitPrice\": \"4500.00\",\n      \"quantity\": 2,\n      \"lineTotal\": \"9000.00\",\n      \"reviewEligible\": false\n    }\n  ],\n  \"statusHistory\": [\n    {\n      \"fromStatus\": null,\n      \"toStatus\": \"PROCESSING\",\n      \"changedByUserId\": 5,\n      \"note\": \"Cash on delivery order placed.\",\n      \"createdAt\": \"2026-12-28T05:10:00Z\"\n    }\n  ],\n  \"payment\": {\n    \"id\": 501,\n    \"provider\": \"COD\",\n    \"providerReference\": \"COD-501\",\n    \"status\": \"PENDING\",\n    \"amount\": \"9350.00\",\n    \"currency\": \"LKR\",\n    \"methodDetail\": \"CASH_ON_DELIVERY\",\n    \"redirectUrl\": null,\n    \"failureCode\": null,\n    \"failureMessage\": null,\n    \"paidAt\": null,\n    \"refundedAt\": null,\n    \"createdAt\": \"2026-12-28T05:10:00Z\",\n    \"updatedAt\": \"2026-12-28T05:10:00Z\"\n  },\n  \"customer\": {\n    \"userId\": 5,\n    \"email\": \"customer@example.com\",\n    \"firstName\": \"Nimali\",\n    \"lastName\": \"Perera\",\n    \"phone\": \"+94771234567\"\n  },\n  \"payments\": [\n    {\n      \"id\": 501,\n      \"provider\": \"COD\",\n      \"providerReference\": \"COD-501\",\n      \"status\": \"PENDING\",\n      \"amount\": \"9350.00\",\n      \"currency\": \"LKR\",\n      \"methodDetail\": \"CASH_ON_DELIVERY\",\n      \"redirectUrl\": null,\n      \"failureCode\": null,\n      \"failureMessage\": null,\n      \"paidAt\": null,\n      \"refundedAt\": null,\n      \"createdAt\": \"2026-12-28T05:10:00Z\",\n      \"updatedAt\": \"2026-12-28T05:10:00Z\"\n    }\n  ],\n  \"refunds\": [],\n  \"stockMovements\": [\n    {\n      \"id\": 902,\n      \"variantId\": 1,\n      \"type\": \"SALE\",\n      \"onHandDelta\": -2,\n      \"reservedDelta\": -2,\n      \"reason\": \"Shipped order CD-20261228-FUL12345\",\n      \"actorUserId\": 4,\n      \"createdAt\": \"2026-12-28T05:16:00Z\"\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Admin deliver COD without cash confirmation returns 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400 Bad Request', function () { pm.response.to.have.status(400); });",
+                  "const body = pm.response.json();",
+                  "pm.test('returns VALIDATION_FAILED for codCollected', function () {",
+                  "  pm.expect(body.code).to.eql('VALIDATION_FAILED');",
+                  "  pm.expect(body.fieldErrors.some(function (f) { return f.field === 'codCollected'; })).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/orders/{{fulfilmentOrderNumber}}/deliver",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "orders",
+                "{{fulfilmentOrderNumber}}",
+                "deliver"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codCollected\": false\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "400 Bad Request",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/orders/{{fulfilmentOrderNumber}}/deliver",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "orders",
+                    "{{fulfilmentOrderNumber}}",
+                    "deliver"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"codCollected\": false\n}"
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"type\": \"https://couzydrezz.example/problems/validation-failed\",\n  \"title\": \"Validation Failed\",\n  \"status\": 400,\n  \"detail\": \"One or more fields are invalid.\",\n  \"instance\": \"/api/v1/admin/orders/CD-20261228-FUL12345/deliver\",\n  \"code\": \"VALIDATION_FAILED\",\n  \"fieldErrors\": [\n    {\n      \"field\": \"codCollected\",\n      \"message\": \"Confirm that the cash-on-delivery payment was collected before delivering.\"\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Admin deliver COD order with cash collected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('order is DELIVERED and COD payment is PAID with paidAt', function () {",
+                  "  pm.expect(body.status).to.eql('DELIVERED');",
+                  "  pm.expect(body.deliveredAt).to.not.be.null;",
+                  "  const cod = body.payments.filter(function (p) { return p.provider === 'COD'; })[0];",
+                  "  pm.expect(cod.status).to.eql('PAID');",
+                  "  pm.expect(cod.paidAt).to.not.be.null;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/orders/{{fulfilmentOrderNumber}}/deliver",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "orders",
+                "{{fulfilmentOrderNumber}}",
+                "deliver"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codCollected\": true\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/orders/{{fulfilmentOrderNumber}}/deliver",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "orders",
+                    "{{fulfilmentOrderNumber}}",
+                    "deliver"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"codCollected\": true\n}"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"orderNumber\": \"CD-20261228-FUL12345\",\n  \"status\": \"DELIVERED\",\n  \"paymentMethod\": \"COD\",\n  \"currency\": \"LKR\",\n  \"subtotal\": \"9000.00\",\n  \"shippingFee\": \"350.00\",\n  \"taxTotal\": \"0.00\",\n  \"discountTotal\": \"0.00\",\n  \"grandTotal\": \"9350.00\",\n  \"placedAt\": \"2026-12-28T05:10:00Z\",\n  \"confirmedAt\": \"2026-12-28T05:10:00Z\",\n  \"shippedAt\": \"2026-12-28T05:16:00Z\",\n  \"deliveredAt\": \"2026-12-28T05:30:00Z\",\n  \"cancelledAt\": null,\n  \"cancellationReason\": null,\n  \"stockReservedUntil\": null,\n  \"carrier\": \"Lanka Post\",\n  \"trackingNumber\": \"LP-123456789LK\",\n  \"trackingUrl\": null,\n  \"shippingAddress\": {\n    \"recipientName\": \"Nimali Perera\",\n    \"phone\": \"+94771234567\",\n    \"line1\": \"12 Temple Road\",\n    \"line2\": null,\n    \"province\": \"Western\",\n    \"district\": \"Colombo\",\n    \"city\": \"Colombo\",\n    \"postalCode\": \"00100\",\n    \"countryCode\": \"LK\"\n  },\n  \"billingAddress\": null,\n  \"items\": [\n    {\n      \"id\": 701,\n      \"variantId\": 1,\n      \"productName\": \"Postman Dress\",\n      \"productSlug\": \"postman-dress\",\n      \"variantSku\": \"CD-PM-10\",\n      \"colorName\": \"Blush\",\n      \"sizeLabel\": \"M\",\n      \"imageUrl\": null,\n      \"unitPrice\": \"4500.00\",\n      \"quantity\": 2,\n      \"lineTotal\": \"9000.00\",\n      \"reviewEligible\": false\n    }\n  ],\n  \"statusHistory\": [\n    {\n      \"fromStatus\": null,\n      \"toStatus\": \"PROCESSING\",\n      \"changedByUserId\": 5,\n      \"note\": \"Cash on delivery order placed.\",\n      \"createdAt\": \"2026-12-28T05:10:00Z\"\n    }\n  ],\n  \"payment\": {\n    \"id\": 501,\n    \"provider\": \"COD\",\n    \"providerReference\": \"COD-501\",\n    \"status\": \"PENDING\",\n    \"amount\": \"9350.00\",\n    \"currency\": \"LKR\",\n    \"methodDetail\": \"CASH_ON_DELIVERY\",\n    \"redirectUrl\": null,\n    \"failureCode\": null,\n    \"failureMessage\": null,\n    \"paidAt\": null,\n    \"refundedAt\": null,\n    \"createdAt\": \"2026-12-28T05:10:00Z\",\n    \"updatedAt\": \"2026-12-28T05:10:00Z\"\n  },\n  \"customer\": {\n    \"userId\": 5,\n    \"email\": \"customer@example.com\",\n    \"firstName\": \"Nimali\",\n    \"lastName\": \"Perera\",\n    \"phone\": \"+94771234567\"\n  },\n  \"payments\": [\n    {\n      \"id\": 501,\n      \"provider\": \"COD\",\n      \"providerReference\": \"COD-501\",\n      \"status\": \"PAID\",\n      \"amount\": \"9350.00\",\n      \"currency\": \"LKR\",\n      \"methodDetail\": \"CASH_ON_DELIVERY\",\n      \"redirectUrl\": null,\n      \"failureCode\": null,\n      \"failureMessage\": null,\n      \"paidAt\": \"2026-12-28T05:30:00Z\",\n      \"refundedAt\": null,\n      \"createdAt\": \"2026-12-28T05:10:00Z\",\n      \"updatedAt\": \"2026-12-28T05:10:00Z\"\n    }\n  ],\n  \"refunds\": [],\n  \"stockMovements\": [\n    {\n      \"id\": 902,\n      \"variantId\": 1,\n      \"type\": \"SALE\",\n      \"onHandDelta\": -2,\n      \"reservedDelta\": -2,\n      \"reason\": \"Shipped order CD-20261228-FUL12345\",\n      \"actorUserId\": 4,\n      \"createdAt\": \"2026-12-28T05:16:00Z\"\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Fake gateway script refund REJECTED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('scripts the next fake refund call to reject', function () {",
+                  "  pm.expect(body.paymentReference).to.eql(pm.environment.get('paymentReference'));",
+                  "  pm.expect(body.outcome).to.eql('REJECTED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "description": "Local fake adapter only. The next fake refund for this payment reference returns REJECTED so the admin cancellation rejection path can be demonstrated.",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/fake-gateway/refunds/{{paymentReference}}/outcome",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "fake-gateway",
+                "refunds",
+                "{{paymentReference}}",
+                "outcome"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"outcome\": \"REJECTED\"\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "description": "Local fake adapter only. The next fake refund for this payment reference returns REJECTED so the admin cancellation rejection path can be demonstrated.",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/fake-gateway/refunds/{{paymentReference}}/outcome",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "fake-gateway",
+                    "refunds",
+                    "{{paymentReference}}",
+                    "outcome"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"outcome\": \"REJECTED\"\n}"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"paymentReference\": \"{{paymentReference}}\",\n  \"outcome\": \"REJECTED\",\n  \"message\": \"Refund outcome scripted.\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Admin cancel paid online order (rejected refund returns payment to PAID)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('order is CANCELLED and the rejected refund left payment PAID', function () {",
+                  "  pm.expect(body.status).to.eql('CANCELLED');",
+                  "  pm.expect(body.cancellationReason).to.eql('Customer requested cancellation');",
+                  "  pm.expect(body.refunds.length).to.be.at.least(1);",
+                  "  const refund = body.refunds[body.refunds.length - 1];",
+                  "  pm.expect(refund.origin).to.eql('ADMIN');",
+                  "  pm.expect(refund.mode).to.eql('API');",
+                  "  pm.expect(refund.status).to.eql('FAILED');",
+                  "  pm.expect(refund.providerStatus).to.eql('REJECTED');",
+                  "  const online = body.payments.filter(function (p) { return p.provider === 'FAKE'; }).slice(-1)[0];",
+                  "  pm.expect(online.status).to.eql('PAID');",
+                  "  pm.environment.set('refundFailedId', String(refund.id));",
+                  "  pm.environment.set('refundPaymentId', String(refund.paymentId));",
+                  "  pm.environment.set('refundPaymentReference', online.providerReference);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "description": "Cancelling a paid online order starts an ADMIN-origin refund after commit. Because the fake gateway was scripted REJECTED, the refund is FAILED and the payment returns to PAID so an admin retry with a fresh Idempotency-Key is possible.",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/orders/{{onlineOrderNumber}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "orders",
+                "{{onlineOrderNumber}}",
+                "cancel"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Customer requested cancellation\"\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "description": "Cancelling a paid online order starts an ADMIN-origin refund after commit. Because the fake gateway was scripted REJECTED, the refund is FAILED and the payment returns to PAID so an admin retry with a fresh Idempotency-Key is possible.",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/orders/{{onlineOrderNumber}}/cancel",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "orders",
+                    "{{onlineOrderNumber}}",
+                    "cancel"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Customer requested cancellation\"\n}"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"orderNumber\": \"CD-20261228-ONL12345\",\n  \"status\": \"CANCELLED\",\n  \"paymentMethod\": \"ONLINE\",\n  \"currency\": \"LKR\",\n  \"subtotal\": \"4500.00\",\n  \"shippingFee\": \"350.00\",\n  \"taxTotal\": \"0.00\",\n  \"discountTotal\": \"0.00\",\n  \"grandTotal\": \"4850.00\",\n  \"placedAt\": \"2026-12-28T05:10:00Z\",\n  \"confirmedAt\": \"2026-12-28T05:15:00Z\",\n  \"shippedAt\": null,\n  \"deliveredAt\": null,\n  \"cancelledAt\": \"2026-12-28T05:20:00Z\",\n  \"cancellationReason\": \"Customer requested cancellation\",\n  \"stockReservedUntil\": \"2026-12-28T05:40:00Z\",\n  \"carrier\": null,\n  \"trackingNumber\": null,\n  \"trackingUrl\": null,\n  \"shippingAddress\": {\n    \"recipientName\": \"Nimali Perera\",\n    \"phone\": \"+94771234567\",\n    \"line1\": \"12 Temple Road\",\n    \"line2\": null,\n    \"province\": \"Western\",\n    \"district\": \"Colombo\",\n    \"city\": \"Colombo\",\n    \"postalCode\": \"00100\",\n    \"countryCode\": \"LK\"\n  },\n  \"billingAddress\": null,\n  \"items\": [\n    {\n      \"id\": 701,\n      \"variantId\": 1,\n      \"productName\": \"Postman Dress\",\n      \"productSlug\": \"postman-dress\",\n      \"variantSku\": \"CD-PM-10\",\n      \"colorName\": \"Blush\",\n      \"sizeLabel\": \"M\",\n      \"imageUrl\": null,\n      \"unitPrice\": \"4500.00\",\n      \"quantity\": 1,\n      \"lineTotal\": \"4500.00\",\n      \"reviewEligible\": false\n    }\n  ],\n  \"statusHistory\": [\n    {\n      \"fromStatus\": null,\n      \"toStatus\": \"AWAITING_PAYMENT\",\n      \"changedByUserId\": 5,\n      \"note\": \"Online payment initiated.\",\n      \"createdAt\": \"2026-12-28T05:12:00Z\"\n    },\n    {\n      \"fromStatus\": \"AWAITING_PAYMENT\",\n      \"toStatus\": \"PROCESSING\",\n      \"changedByUserId\": null,\n      \"note\": \"Payment confirmed by gateway notification.\",\n      \"createdAt\": \"2026-12-28T05:15:00Z\"\n    }\n  ],\n  \"payment\": {\n    \"id\": 502,\n    \"provider\": \"FAKE\",\n    \"providerReference\": \"FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n    \"status\": \"PAID\",\n    \"amount\": \"4850.00\",\n    \"currency\": \"LKR\",\n    \"methodDetail\": \"ONLINE\",\n    \"redirectUrl\": \"http://localhost:5173/fake-gateway?order=CD-20261228-7KQ2M9XA&payment=FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n    \"failureCode\": null,\n    \"failureMessage\": null,\n    \"paidAt\": \"2026-12-28T05:15:00Z\",\n    \"refundedAt\": null,\n    \"createdAt\": \"2026-12-28T05:10:00Z\",\n    \"updatedAt\": \"2026-12-28T05:15:00Z\"\n  },\n  \"customer\": {\n    \"userId\": 5,\n    \"email\": \"customer@example.com\",\n    \"firstName\": \"Nimali\",\n    \"lastName\": \"Perera\",\n    \"phone\": \"+94771234567\"\n  },\n  \"payments\": [\n    {\n      \"id\": 502,\n      \"provider\": \"FAKE\",\n      \"providerReference\": \"FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n      \"status\": \"PAID\",\n      \"amount\": \"4850.00\",\n      \"currency\": \"LKR\",\n      \"methodDetail\": \"ONLINE\",\n      \"redirectUrl\": \"http://localhost:5173/fake-gateway?order=CD-20261228-7KQ2M9XA&payment=FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n      \"failureCode\": null,\n      \"failureMessage\": null,\n      \"paidAt\": \"2026-12-28T05:15:00Z\",\n      \"refundedAt\": null,\n      \"createdAt\": \"2026-12-28T05:10:00Z\",\n      \"updatedAt\": \"2026-12-28T05:15:00Z\"\n    }\n  ],\n  \"refunds\": [\n    {\n      \"id\": 801,\n      \"paymentId\": 502,\n      \"orderId\": 801,\n      \"amount\": \"4850.00\",\n      \"currency\": \"LKR\",\n      \"mode\": \"API\",\n      \"status\": \"FAILED\",\n      \"reason\": \"Order cancelled by admin: Customer requested cancellation\",\n      \"note\": null,\n      \"origin\": \"ADMIN\",\n      \"providerReference\": null,\n      \"providerStatus\": \"REJECTED\",\n      \"requestedByUserId\": 4,\n      \"confirmedByUserId\": null,\n      \"confirmedAt\": null,\n      \"createdAt\": \"2026-12-28T05:20:00Z\",\n      \"updatedAt\": \"2026-12-28T05:20:01Z\",\n      \"paymentProvider\": \"FAKE\",\n      \"paymentProviderReference\": \"FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n      \"escalated\": false,\n      \"flagged\": false\n    }\n  ],\n  \"stockMovements\": [\n    {\n      \"id\": 903,\n      \"variantId\": 1,\n      \"type\": \"RELEASE\",\n      \"onHandDelta\": 0,\n      \"reservedDelta\": -1,\n      \"reason\": \"Cancelled by admin for order CD-20261228-ONL12345\",\n      \"actorUserId\": 4,\n      \"createdAt\": \"2026-12-28T05:20:00Z\"\n    }\n  ]\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Admin Payments",
+      "description": "Admin payment monitoring list with status/provider/date/q/stuck/refund-pending filters and payment detail with order summary, attempts, processed webhook event timeline and refunds (Sections 7.15 and 9.8). Requires an ADMIN access token.",
+      "item": [
+        {
+          "name": "Admin list payments",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('returns a paged list with stuck and refundPending flags', function () {",
+                  "  pm.expect(body.items).to.be.an('array');",
+                  "  pm.expect(body.page).to.eql(1);",
+                  "  body.items.forEach(function (p) {",
+                  "    pm.expect(p).to.have.property('stuck');",
+                  "    pm.expect(p).to.have.property('refundPending');",
+                  "    pm.expect(p).to.have.property('chargeback');",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/payments?page=1&pageSize=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "payments"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/payments?page=1&pageSize=20",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "payments"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "pageSize",
+                      "value": "20"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"items\": [\n    {\n      \"id\": 502,\n      \"orderId\": 801,\n      \"orderNumber\": \"CD-20261228-ONL12345\",\n      \"customerEmail\": \"customer@example.com\",\n      \"provider\": \"FAKE\",\n      \"providerReference\": \"FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n      \"status\": \"PAID\",\n      \"amount\": \"4850.00\",\n      \"currency\": \"LKR\",\n      \"methodDetail\": \"VISA\",\n      \"failureCode\": null,\n      \"failureMessage\": null,\n      \"paidAt\": \"2026-12-28T05:15:00Z\",\n      \"refundedAt\": null,\n      \"createdAt\": \"2026-12-28T05:12:00Z\",\n      \"updatedAt\": \"2026-12-28T05:20:01Z\",\n      \"stuck\": false,\n      \"refundPending\": false,\n      \"chargeback\": false\n    }\n  ],\n  \"page\": 1,\n  \"pageSize\": 20,\n  \"totalItems\": 1,\n  \"totalPages\": 1\n}"
+            }
+          ]
+        },
+        {
+          "name": "Admin filtered payments (provider, status, q)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('returns only matching FLAT/PAID attempts', function () {",
+                  "  pm.expect(pm.response.json().items.every(function (p) { return p.status === 'PAID'; })).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/payments?status=PAID&provider=FAKE&q={{onlineOrderNumber}}&page=1&pageSize=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "payments"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "PAID"
+                },
+                {
+                  "key": "provider",
+                  "value": "FAKE"
+                },
+                {
+                  "key": "q",
+                  "value": "{{onlineOrderNumber}}"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "10"
+                }
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/payments?status=PAID&provider=FAKE&q={{onlineOrderNumber}}&page=1&pageSize=10",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "payments"
+                  ],
+                  "query": [
+                    {
+                      "key": "status",
+                      "value": "PAID"
+                    },
+                    {
+                      "key": "provider",
+                      "value": "FAKE"
+                    },
+                    {
+                      "key": "q",
+                      "value": "{{onlineOrderNumber}}"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "pageSize",
+                      "value": "10"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"items\": [\n    {\n      \"id\": 502,\n      \"orderId\": 801,\n      \"orderNumber\": \"CD-20261228-ONL12345\",\n      \"customerEmail\": \"customer@example.com\",\n      \"provider\": \"FAKE\",\n      \"providerReference\": \"FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n      \"status\": \"PAID\",\n      \"amount\": \"4850.00\",\n      \"currency\": \"LKR\",\n      \"methodDetail\": \"VISA\",\n      \"failureCode\": null,\n      \"failureMessage\": null,\n      \"paidAt\": \"2026-12-28T05:15:00Z\",\n      \"refundedAt\": null,\n      \"createdAt\": \"2026-12-28T05:12:00Z\",\n      \"updatedAt\": \"2026-12-28T05:20:01Z\",\n      \"stuck\": false,\n      \"refundPending\": false,\n      \"chargeback\": false\n    }\n  ],\n  \"page\": 1,\n  \"pageSize\": 10,\n  \"totalItems\": 1,\n  \"totalPages\": 1\n}"
+            }
+          ]
+        },
+        {
+          "name": "Admin refund-pending flag filter",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('every returned payment is flagged refundPending', function () {",
+                  "  pm.expect(body.items).to.be.an('array');",
+                  "  pm.expect(body.items.every(function (p) { return p.refundPending === true; })).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/payments?refund-pending=true&page=1&pageSize=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "payments"
+              ],
+              "query": [
+                {
+                  "key": "refund-pending",
+                  "value": "true"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "10"
+                }
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/payments?refund-pending=true&page=1&pageSize=10",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "payments"
+                  ],
+                  "query": [
+                    {
+                      "key": "refund-pending",
+                      "value": "true"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "pageSize",
+                      "value": "10"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"items\": [\n    {\n      \"id\": 502,\n      \"orderId\": 801,\n      \"orderNumber\": \"CD-20261228-ONL12345\",\n      \"customerEmail\": \"customer@example.com\",\n      \"provider\": \"FAKE\",\n      \"providerReference\": \"FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n      \"status\": \"REFUND_PENDING\",\n      \"amount\": \"4850.00\",\n      \"currency\": \"LKR\",\n      \"methodDetail\": \"VISA\",\n      \"failureCode\": null,\n      \"failureMessage\": null,\n      \"paidAt\": \"2026-12-28T05:15:00Z\",\n      \"refundedAt\": null,\n      \"createdAt\": \"2026-12-28T05:12:00Z\",\n      \"updatedAt\": \"2026-12-28T05:20:01Z\",\n      \"stuck\": false,\n      \"refundPending\": true,\n      \"chargeback\": false\n    }\n  ],\n  \"page\": 1,\n  \"pageSize\": 10,\n  \"totalItems\": 1,\n  \"totalPages\": 1\n}"
+            }
+          ]
+        },
+        {
+          "name": "Admin invalid payment status filter returns 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400 Bad Request', function () { pm.response.to.have.status(400); });",
+                  "pm.test('returns VALIDATION_FAILED', function () { pm.expect(pm.response.json().code).to.eql('VALIDATION_FAILED'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/payments?status=BOGUS",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "payments"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "BOGUS"
+                }
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "400 Bad Request",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/payments?status=BOGUS",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "payments"
+                  ],
+                  "query": [
+                    {
+                      "key": "status",
+                      "value": "BOGUS"
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"type\": \"https://couzydrezz.example/problems/validation-failed\",\n  \"title\": \"Validation Failed\",\n  \"status\": 400,\n  \"detail\": \"One or more fields are invalid.\",\n  \"instance\": \"/api/v1/admin/payments\",\n  \"code\": \"VALIDATION_FAILED\",\n  \"fieldErrors\": [\n    {\n      \"field\": \"status\",\n      \"message\": \"Unsupported payment status.\"\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Admin payment detail",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('detail has order summary, attempts, events and refunds', function () {",
+                  "  pm.expect(body.order.orderNumber).to.eql(pm.environment.get('onlineOrderNumber'));",
+                  "  pm.expect(body.order.status).to.eql('CANCELLED');",
+                  "  pm.expect(body.attempts.length).to.be.at.least(1);",
+                  "  pm.expect(body.events.length).to.be.at.least(1);",
+                  "  pm.expect(body.refunds.length).to.be.at.least(1);",
+                  "  pm.expect(body.refunds[0].status).to.eql('FAILED');",
+                  "  pm.expect(body.status).to.eql('PAID');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/payments/{{refundPaymentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "payments",
+                "{{refundPaymentId}}"
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/payments/{{refundPaymentId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "payments",
+                    "{{refundPaymentId}}"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"id\": 502,\n  \"orderId\": 801,\n  \"orderNumber\": \"CD-20261228-ONL12345\",\n  \"customerEmail\": \"customer@example.com\",\n  \"provider\": \"FAKE\",\n  \"providerReference\": \"FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n  \"status\": \"PAID\",\n  \"amount\": \"4850.00\",\n  \"currency\": \"LKR\",\n  \"methodDetail\": \"VISA\",\n  \"failureCode\": null,\n  \"failureMessage\": null,\n  \"paidAt\": \"2026-12-28T05:15:00Z\",\n  \"refundedAt\": null,\n  \"createdAt\": \"2026-12-28T05:12:00Z\",\n  \"updatedAt\": \"2026-12-28T05:20:01Z\",\n  \"stuck\": false,\n  \"refundPending\": false,\n  \"chargeback\": false,\n  \"redirectUrl\": \"http://localhost:5173/fake-gateway?order=CD-20261228-7KQ2M9XA&payment=FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n  \"providerRefundReference\": null,\n  \"order\": {\n    \"orderId\": 801,\n    \"orderNumber\": \"CD-20261228-ONL12345\",\n    \"userId\": 5,\n    \"status\": \"CANCELLED\",\n    \"paymentMethod\": \"ONLINE\",\n    \"currency\": \"LKR\",\n    \"grandTotal\": \"4850.00\",\n    \"placedAt\": \"2026-12-28T05:12:00Z\",\n    \"confirmedAt\": \"2026-12-28T05:15:00Z\",\n    \"shippedAt\": null,\n    \"deliveredAt\": null,\n    \"cancelledAt\": \"2026-12-28T05:20:00Z\",\n    \"cancellationReason\": \"Customer requested cancellation\",\n    \"customerEmail\": \"customer@example.com\",\n    \"customerName\": \"Nimali Perera\"\n  },\n  \"attempts\": [\n    {\n      \"id\": 502,\n      \"provider\": \"FAKE\",\n      \"providerReference\": \"FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n      \"status\": \"PAID\",\n      \"amount\": \"4850.00\",\n      \"currency\": \"LKR\",\n      \"methodDetail\": \"ONLINE\",\n      \"redirectUrl\": \"http://localhost:5173/fake-gateway?order=CD-20261228-7KQ2M9XA&payment=FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n      \"failureCode\": null,\n      \"failureMessage\": null,\n      \"paidAt\": \"2026-12-28T05:15:00Z\",\n      \"refundedAt\": null,\n      \"createdAt\": \"2026-12-28T05:10:00Z\",\n      \"updatedAt\": \"2026-12-28T05:15:00Z\"\n    }\n  ],\n  \"events\": [\n    {\n      \"id\": 951,\n      \"provider\": \"FAKE\",\n      \"providerEventId\": \"fake-dedup-7a1c2e3d\",\n      \"eventType\": \"PAYMENT_SUCCESS\",\n      \"signatureVerified\": true,\n      \"processingResult\": \"PAYMENT_CONFIRMED\",\n      \"payload\": \"{\\\"merchant_id\\\":\\\"1220000\\\",\\\"order_id\\\":\\\"CD-20261228-ONL12345\\\",\\\"status_code\\\":\\\"2\\\"}\",\n      \"receivedAt\": \"2026-12-28T05:15:00Z\",\n      \"processedAt\": \"2026-12-28T05:15:00Z\"\n    }\n  ],\n  \"refunds\": [\n    {\n      \"id\": 801,\n      \"paymentId\": 502,\n      \"orderId\": 801,\n      \"amount\": \"4850.00\",\n      \"currency\": \"LKR\",\n      \"mode\": \"API\",\n      \"status\": \"FAILED\",\n      \"reason\": \"Order cancelled by admin: Customer requested cancellation\",\n      \"note\": null,\n      \"origin\": \"ADMIN\",\n      \"providerReference\": null,\n      \"providerStatus\": \"REJECTED\",\n      \"requestedByUserId\": 4,\n      \"confirmedByUserId\": null,\n      \"confirmedAt\": null,\n      \"createdAt\": \"2026-12-28T05:20:00Z\",\n      \"updatedAt\": \"2026-12-28T05:20:01Z\",\n      \"paymentProvider\": \"FAKE\",\n      \"paymentProviderReference\": \"FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n      \"escalated\": false,\n      \"flagged\": false\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Admin unknown payment returns 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 404 Not Found', function () { pm.response.to.have.status(404); });",
+                  "pm.test('returns RESOURCE_NOT_FOUND', function () { pm.expect(pm.response.json().code).to.eql('RESOURCE_NOT_FOUND'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/payments/999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "payments",
+                "999999"
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "404 Not Found",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/payments/999999",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "payments",
+                    "999999"
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"type\": \"https://couzydrezz.example/problems/resource-not-found\",\n  \"title\": \"Resource Not Found\",\n  \"status\": 404,\n  \"detail\": \"The payment does not exist.\",\n  \"instance\": \"/api/v1/admin/payments/999999\",\n  \"code\": \"RESOURCE_NOT_FOUND\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Refunds",
+      "description": "Admin refund list, detail, partial-refund 422 guard, full refund retry with a fresh Idempotency-Key, same-key replay and key-reuse 409, confirmation and completed-refund cancellation guard (Section 7.15). Requires an ADMIN access token. Tokens and Idempotency-Keys are generated at runtime, never stored.",
+      "item": [
+        {
+          "name": "Admin list refunds",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('returns a paged refund list', function () {",
+                  "  pm.expect(body.items).to.be.an('array');",
+                  "  pm.expect(body.page).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/refunds?page=1&pageSize=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "refunds"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/refunds?page=1&pageSize=20",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "refunds"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "pageSize",
+                      "value": "20"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"items\": [\n    {\n      \"id\": 801,\n      \"paymentId\": 502,\n      \"orderId\": 801,\n      \"amount\": \"4850.00\",\n      \"currency\": \"LKR\",\n      \"mode\": \"API\",\n      \"status\": \"FAILED\",\n      \"reason\": \"Order cancelled by admin: Customer requested cancellation\",\n      \"note\": null,\n      \"origin\": \"ADMIN\",\n      \"providerReference\": null,\n      \"providerStatus\": \"REJECTED\",\n      \"requestedByUserId\": 4,\n      \"confirmedByUserId\": null,\n      \"confirmedAt\": null,\n      \"createdAt\": \"2026-12-28T05:20:00Z\",\n      \"updatedAt\": \"2026-12-28T05:20:01Z\",\n      \"paymentProvider\": \"FAKE\",\n      \"paymentProviderReference\": \"FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n      \"escalated\": false,\n      \"flagged\": false\n    }\n  ],\n  \"page\": 1,\n  \"pageSize\": 20,\n  \"totalItems\": 1,\n  \"totalPages\": 1\n}"
+            }
+          ]
+        },
+        {
+          "name": "Admin filtered refunds (API, FAILED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('every refund matches the API/FAILED filter', function () {",
+                  "  pm.expect(body.items.every(function (r) { return r.mode === 'API' && r.status === 'FAILED'; })).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/refunds?status=FAILED&mode=API&page=1&pageSize=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "refunds"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "FAILED"
+                },
+                {
+                  "key": "mode",
+                  "value": "API"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "10"
+                }
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/refunds?status=FAILED&mode=API&page=1&pageSize=10",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "refunds"
+                  ],
+                  "query": [
+                    {
+                      "key": "status",
+                      "value": "FAILED"
+                    },
+                    {
+                      "key": "mode",
+                      "value": "API"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "pageSize",
+                      "value": "10"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"items\": [\n    {\n      \"id\": 801,\n      \"paymentId\": 502,\n      \"orderId\": 801,\n      \"amount\": \"4850.00\",\n      \"currency\": \"LKR\",\n      \"mode\": \"API\",\n      \"status\": \"FAILED\",\n      \"reason\": \"Order cancelled by admin: Customer requested cancellation\",\n      \"note\": null,\n      \"origin\": \"ADMIN\",\n      \"providerReference\": null,\n      \"providerStatus\": \"REJECTED\",\n      \"requestedByUserId\": 4,\n      \"confirmedByUserId\": null,\n      \"confirmedAt\": null,\n      \"createdAt\": \"2026-12-28T05:20:00Z\",\n      \"updatedAt\": \"2026-12-28T05:20:01Z\",\n      \"paymentProvider\": \"FAKE\",\n      \"paymentProviderReference\": \"FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n      \"escalated\": false,\n      \"flagged\": false\n    }\n  ],\n  \"page\": 1,\n  \"pageSize\": 10,\n  \"totalItems\": 1,\n  \"totalPages\": 1\n}"
+            }
+          ]
+        },
+        {
+          "name": "Admin refund detail",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('detail shows the rejected refund, payment back to PAID and audit history', function () {",
+                  "  pm.expect(String(body.refund.id)).to.eql(pm.environment.get('refundFailedId'));",
+                  "  pm.expect(body.refund.status).to.eql('FAILED');",
+                  "  pm.expect(body.refund.origin).to.eql('ADMIN');",
+                  "  pm.expect(body.payment.status).to.eql('PAID');",
+                  "  pm.expect(body.order.status).to.eql('CANCELLED');",
+                  "  pm.expect(body.history.some(function (h) { return h.action === 'REFUND_REJECTED'; })).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/refunds/{{refundFailedId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "refunds",
+                "{{refundFailedId}}"
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/refunds/{{refundFailedId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "refunds",
+                    "{{refundFailedId}}"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"refund\": {\n    \"id\": 801,\n    \"paymentId\": 502,\n    \"orderId\": 801,\n    \"amount\": \"4850.00\",\n    \"currency\": \"LKR\",\n    \"mode\": \"API\",\n    \"status\": \"FAILED\",\n    \"reason\": \"Order cancelled by admin: Customer requested cancellation\",\n    \"note\": null,\n    \"origin\": \"ADMIN\",\n    \"providerReference\": null,\n    \"providerStatus\": \"REJECTED\",\n    \"requestedByUserId\": 4,\n    \"confirmedByUserId\": null,\n    \"confirmedAt\": null,\n    \"createdAt\": \"2026-12-28T05:20:00Z\",\n    \"updatedAt\": \"2026-12-28T05:20:01Z\",\n    \"paymentProvider\": \"FAKE\",\n    \"paymentProviderReference\": \"FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n    \"escalated\": false,\n    \"flagged\": false\n  },\n  \"payment\": {\n    \"id\": 502,\n    \"provider\": \"FAKE\",\n    \"providerReference\": \"FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n    \"status\": \"PAID\",\n    \"amount\": \"4850.00\",\n    \"currency\": \"LKR\",\n    \"methodDetail\": \"VISA\",\n    \"redirectUrl\": \"http://localhost:5173/fake-gateway?order=CD-20261228-7KQ2M9XA&payment=FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n    \"failureCode\": null,\n    \"failureMessage\": null,\n    \"paidAt\": \"2026-12-28T05:15:00Z\",\n    \"refundedAt\": null,\n    \"createdAt\": \"2026-12-28T05:10:00Z\",\n    \"updatedAt\": \"2026-12-28T05:15:00Z\"\n  },\n  \"order\": {\n    \"orderId\": 801,\n    \"orderNumber\": \"CD-20261228-ONL12345\",\n    \"userId\": 5,\n    \"status\": \"CANCELLED\",\n    \"paymentMethod\": \"ONLINE\",\n    \"currency\": \"LKR\",\n    \"grandTotal\": \"4850.00\",\n    \"placedAt\": \"2026-12-28T05:12:00Z\",\n    \"confirmedAt\": \"2026-12-28T05:15:00Z\",\n    \"shippedAt\": null,\n    \"deliveredAt\": null,\n    \"cancelledAt\": \"2026-12-28T05:20:00Z\",\n    \"cancellationReason\": \"Customer requested cancellation\",\n    \"customerEmail\": \"customer@example.com\",\n    \"customerName\": \"Nimali Perera\"\n  },\n  \"history\": [\n    {\n      \"id\": 3001,\n      \"action\": \"REFUND_REQUESTED\",\n      \"actorUserId\": 4,\n      \"actorEmail\": \"admin@example.com\",\n      \"detail\": \"{\\\"mode\\\":\\\"API\\\",\\\"reasonCode\\\":\\\"ORDER_CANCELLED\\\"}\",\n      \"createdAt\": \"2026-12-28T05:20:00Z\"\n    },\n    {\n      \"id\": 3002,\n      \"action\": \"REFUND_REJECTED\",\n      \"actorUserId\": null,\n      \"actorEmail\": null,\n      \"detail\": \"{\\\"providerStatus\\\":\\\"REJECTED\\\"}\",\n      \"createdAt\": \"2026-12-28T05:20:01Z\"\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Admin partial refund returns 422",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('refundPartialKey', 'RFPART-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8));",
+                  "pm.environment.set('idempotencyKey', pm.environment.get('refundPartialKey'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 422 Unprocessable Entity', function () { pm.response.to.have.status(422); });",
+                  "const body = pm.response.json();",
+                  "pm.test('rejects partial refunds explicitly', function () {",
+                  "  pm.expect(body.code).to.eql('PARTIAL_REFUND_UNSUPPORTED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "description": "Phase 4A supports full refunds only. The Idempotency-Key is generated at runtime and never stored.",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{refundPartialKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/payments/{{refundPaymentId}}/refunds",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "payments",
+                "{{refundPaymentId}}",
+                "refunds"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Partial request\",\n  \"amount\": \"1.00\"\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "422 Unprocessable Entity",
+              "originalRequest": {
+                "method": "POST",
+                "description": "Phase 4A supports full refunds only. The Idempotency-Key is generated at runtime and never stored.",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{refundPartialKey}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/payments/{{refundPaymentId}}/refunds",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "payments",
+                    "{{refundPaymentId}}",
+                    "refunds"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Partial request\",\n  \"amount\": \"1.00\"\n}"
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"type\": \"https://couzydrezz.example/problems/partial-refund-unsupported\",\n  \"title\": \"Partial Refund Unsupported\",\n  \"status\": 422,\n  \"detail\": \"Only full refunds are supported for online payments.\",\n  \"instance\": \"/api/v1/admin/payments/502/refunds\",\n  \"code\": \"PARTIAL_REFUND_UNSUPPORTED\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Admin retry full refund with fresh Idempotency-Key",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('refundRetryKey')) {",
+                  "  pm.environment.set('refundRetryKey', 'RFRETRY-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8));",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 202 Accepted', function () { pm.response.to.have.status(202); });",
+                  "const body = pm.response.json();",
+                  "pm.test('creates a fresh PROCESSING API refund for the full amount', function () {",
+                  "  pm.expect(body.status).to.eql('PROCESSING');",
+                  "  pm.expect(body.mode).to.eql('API');",
+                  "  pm.expect(body.origin).to.eql('ADMIN');",
+                  "  pm.expect(String(body.paymentId)).to.eql(pm.environment.get('refundPaymentId'));",
+                  "  pm.expect(body.amount).to.eql('4850.00');",
+                  "});",
+                  "pm.environment.set('retryRefundId', String(body.id));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "description": "The admin retry uses a new Idempotency-Key generated when the retry action opens; the original cancelled refund key is never reused. The fake gateway default ACCEPTED outcome leaves the refund PROCESSING with payment REFUND_PENDING.",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{refundRetryKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/payments/{{refundPaymentId}}/refunds",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "payments",
+                "{{refundPaymentId}}",
+                "refunds"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Retry after rejected refund\"\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "202 Accepted",
+              "originalRequest": {
+                "method": "POST",
+                "description": "The admin retry uses a new Idempotency-Key generated when the retry action opens; the original cancelled refund key is never reused. The fake gateway default ACCEPTED outcome leaves the refund PROCESSING with payment REFUND_PENDING.",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{refundRetryKey}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/payments/{{refundPaymentId}}/refunds",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "payments",
+                    "{{refundPaymentId}}",
+                    "refunds"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Retry after rejected refund\"\n}"
+                }
+              },
+              "status": "Accepted",
+              "code": 202,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"id\": 802,\n  \"paymentId\": 502,\n  \"orderId\": 801,\n  \"amount\": \"4850.00\",\n  \"currency\": \"LKR\",\n  \"mode\": \"API\",\n  \"status\": \"PROCESSING\",\n  \"reason\": \"Retry after rejected refund\",\n  \"note\": null,\n  \"origin\": \"ADMIN\",\n  \"providerReference\": \"FAKE-RF-0A1B2C3D4E5F60718293A4B5C6D7E8F9\",\n  \"providerStatus\": \"ACCEPTED\",\n  \"requestedByUserId\": 4,\n  \"confirmedByUserId\": null,\n  \"confirmedAt\": null,\n  \"createdAt\": \"2026-12-28T05:22:00Z\",\n  \"updatedAt\": \"2026-12-28T05:22:00Z\",\n  \"paymentProvider\": \"FAKE\",\n  \"paymentProviderReference\": \"FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n  \"escalated\": false,\n  \"flagged\": false\n}"
+            }
+          ]
+        },
+        {
+          "name": "Admin replay same refund key and payload",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 202 Accepted (original refund replayed)', function () { pm.response.to.have.status(202); });",
+                  "const body = pm.response.json();",
+                  "pm.test('returns the same refund without creating a second record', function () {",
+                  "  pm.expect(String(body.id)).to.eql(pm.environment.get('retryRefundId'));",
+                  "  pm.expect(body.status).to.eql('PROCESSING');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{refundRetryKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/payments/{{refundPaymentId}}/refunds",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "payments",
+                "{{refundPaymentId}}",
+                "refunds"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Retry after rejected refund\"\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "202 Accepted (replay)",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{refundRetryKey}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/payments/{{refundPaymentId}}/refunds",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "payments",
+                    "{{refundPaymentId}}",
+                    "refunds"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Retry after rejected refund\"\n}"
+                }
+              },
+              "status": "Accepted",
+              "code": 202,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"id\": 802,\n  \"paymentId\": 502,\n  \"orderId\": 801,\n  \"amount\": \"4850.00\",\n  \"currency\": \"LKR\",\n  \"mode\": \"API\",\n  \"status\": \"PROCESSING\",\n  \"reason\": \"Retry after rejected refund\",\n  \"note\": null,\n  \"origin\": \"ADMIN\",\n  \"providerReference\": \"FAKE-RF-0A1B2C3D4E5F60718293A4B5C6D7E8F9\",\n  \"providerStatus\": \"ACCEPTED\",\n  \"requestedByUserId\": 4,\n  \"confirmedByUserId\": null,\n  \"confirmedAt\": null,\n  \"createdAt\": \"2026-12-28T05:22:00Z\",\n  \"updatedAt\": \"2026-12-28T05:22:00Z\",\n  \"paymentProvider\": \"FAKE\",\n  \"paymentProviderReference\": \"FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n  \"escalated\": false,\n  \"flagged\": false\n}"
+            }
+          ]
+        },
+        {
+          "name": "Admin reuse refund key with different payload returns 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409 Conflict', function () { pm.response.to.have.status(409); });",
+                  "pm.test('returns IDEMPOTENCY_KEY_REUSED', function () { pm.expect(pm.response.json().code).to.eql('IDEMPOTENCY_KEY_REUSED'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{refundRetryKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/payments/{{refundPaymentId}}/refunds",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "payments",
+                "{{refundPaymentId}}",
+                "refunds"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Different payload with same key\"\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "409 Conflict",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{refundRetryKey}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/payments/{{refundPaymentId}}/refunds",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "payments",
+                    "{{refundPaymentId}}",
+                    "refunds"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Different payload with same key\"\n}"
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"type\": \"https://couzydrezz.example/problems/idempotency-key-reused\",\n  \"title\": \"Idempotency Key Reused\",\n  \"status\": 409,\n  \"detail\": \"This Idempotency-Key was already used with a different request payload.\",\n  \"instance\": \"/api/v1/admin/payments/502/refunds\",\n  \"code\": \"IDEMPOTENCY_KEY_REUSED\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Admin confirm refund",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('refund is COMPLETED with confirmation metadata', function () {",
+                  "  pm.expect(String(body.id)).to.eql(pm.environment.get('retryRefundId'));",
+                  "  pm.expect(body.status).to.eql('COMPLETED');",
+                  "  pm.expect(body.confirmedAt).to.not.be.null;",
+                  "  pm.expect(body.confirmedByUserId).to.not.be.null;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/refunds/{{retryRefundId}}/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "refunds",
+                "{{retryRefundId}}",
+                "confirm"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Refund settled\"\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/refunds/{{retryRefundId}}/confirm",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "refunds",
+                    "{{retryRefundId}}",
+                    "confirm"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"note\": \"Refund settled\"\n}"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"id\": 802,\n  \"paymentId\": 502,\n  \"orderId\": 801,\n  \"amount\": \"4850.00\",\n  \"currency\": \"LKR\",\n  \"mode\": \"API\",\n  \"status\": \"COMPLETED\",\n  \"reason\": \"Retry after rejected refund\",\n  \"note\": \"Refund settled\",\n  \"origin\": \"ADMIN\",\n  \"providerReference\": \"FAKE-RF-0A1B2C3D4E5F60718293A4B5C6D7E8F9\",\n  \"providerStatus\": \"CONFIRMED\",\n  \"requestedByUserId\": 4,\n  \"confirmedByUserId\": 4,\n  \"confirmedAt\": \"2026-12-28T05:25:00Z\",\n  \"createdAt\": \"2026-12-28T05:22:00Z\",\n  \"updatedAt\": \"2026-12-28T05:25:00Z\",\n  \"paymentProvider\": \"FAKE\",\n  \"paymentProviderReference\": \"FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n  \"escalated\": false,\n  \"flagged\": false\n}"
+            }
+          ]
+        },
+        {
+          "name": "Admin confirm refund again returns 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409 Conflict', function () { pm.response.to.have.status(409); });",
+                  "pm.test('returns INVALID_STATE_TRANSITION', function () { pm.expect(pm.response.json().code).to.eql('INVALID_STATE_TRANSITION'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/refunds/{{retryRefundId}}/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "refunds",
+                "{{retryRefundId}}",
+                "confirm"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Duplicate\"\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "409 Conflict",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/refunds/{{retryRefundId}}/confirm",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "refunds",
+                    "{{retryRefundId}}",
+                    "confirm"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"note\": \"Duplicate\"\n}"
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"type\": \"https://couzydrezz.example/problems/invalid-state-transition\",\n  \"title\": \"Invalid State Transition\",\n  \"status\": 409,\n  \"detail\": \"A completed refund cannot be confirmed again.\",\n  \"instance\": \"/api/v1/admin/refunds/802/confirm\",\n  \"code\": \"INVALID_STATE_TRANSITION\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Admin payment detail after refund",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('payment is REFUNDED and refunds include the completed retry', function () {",
+                  "  pm.expect(body.status).to.eql('REFUNDED');",
+                  "  pm.expect(body.refundPending).to.eql(false);",
+                  "  pm.expect(body.refundedAt).to.not.be.null;",
+                  "  pm.expect(body.refunds.some(function (r) { return r.status === 'COMPLETED' && String(r.id) === pm.environment.get('retryRefundId'); })).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/payments/{{refundPaymentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "payments",
+                "{{refundPaymentId}}"
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/payments/{{refundPaymentId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "payments",
+                    "{{refundPaymentId}}"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"id\": 502,\n  \"orderId\": 801,\n  \"orderNumber\": \"CD-20261228-ONL12345\",\n  \"customerEmail\": \"customer@example.com\",\n  \"provider\": \"FAKE\",\n  \"providerReference\": \"FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n  \"status\": \"REFUNDED\",\n  \"amount\": \"4850.00\",\n  \"currency\": \"LKR\",\n  \"methodDetail\": \"VISA\",\n  \"failureCode\": null,\n  \"failureMessage\": null,\n  \"paidAt\": \"2026-12-28T05:15:00Z\",\n  \"refundedAt\": \"2026-12-28T05:25:00Z\",\n  \"createdAt\": \"2026-12-28T05:12:00Z\",\n  \"updatedAt\": \"2026-12-28T05:25:00Z\",\n  \"stuck\": false,\n  \"refundPending\": false,\n  \"chargeback\": false,\n  \"redirectUrl\": \"http://localhost:5173/fake-gateway?order=CD-20261228-7KQ2M9XA&payment=FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n  \"providerRefundReference\": \"FAKE-RF-0A1B2C3D4E5F60718293A4B5C6D7E8F9\",\n  \"order\": {\n    \"orderId\": 801,\n    \"orderNumber\": \"CD-20261228-ONL12345\",\n    \"userId\": 5,\n    \"status\": \"CANCELLED\",\n    \"paymentMethod\": \"ONLINE\",\n    \"currency\": \"LKR\",\n    \"grandTotal\": \"4850.00\",\n    \"placedAt\": \"2026-12-28T05:12:00Z\",\n    \"confirmedAt\": \"2026-12-28T05:15:00Z\",\n    \"shippedAt\": null,\n    \"deliveredAt\": null,\n    \"cancelledAt\": \"2026-12-28T05:20:00Z\",\n    \"cancellationReason\": \"Customer requested cancellation\",\n    \"customerEmail\": \"customer@example.com\",\n    \"customerName\": \"Nimali Perera\"\n  },\n  \"attempts\": [\n    {\n      \"id\": 502,\n      \"provider\": \"FAKE\",\n      \"providerReference\": \"FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n      \"status\": \"PAID\",\n      \"amount\": \"4850.00\",\n      \"currency\": \"LKR\",\n      \"methodDetail\": \"ONLINE\",\n      \"redirectUrl\": \"http://localhost:5173/fake-gateway?order=CD-20261228-7KQ2M9XA&payment=FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n      \"failureCode\": null,\n      \"failureMessage\": null,\n      \"paidAt\": \"2026-12-28T05:15:00Z\",\n      \"refundedAt\": null,\n      \"createdAt\": \"2026-12-28T05:10:00Z\",\n      \"updatedAt\": \"2026-12-28T05:15:00Z\"\n    }\n  ],\n  \"events\": [\n    {\n      \"id\": 951,\n      \"provider\": \"FAKE\",\n      \"providerEventId\": \"fake-dedup-7a1c2e3d\",\n      \"eventType\": \"PAYMENT_SUCCESS\",\n      \"signatureVerified\": true,\n      \"processingResult\": \"PAYMENT_CONFIRMED\",\n      \"payload\": \"{\\\"merchant_id\\\":\\\"1220000\\\",\\\"order_id\\\":\\\"CD-20261228-ONL12345\\\",\\\"status_code\\\":\\\"2\\\"}\",\n      \"receivedAt\": \"2026-12-28T05:15:00Z\",\n      \"processedAt\": \"2026-12-28T05:15:00Z\"\n    }\n  ],\n  \"refunds\": [\n    {\n      \"id\": 801,\n      \"paymentId\": 502,\n      \"orderId\": 801,\n      \"amount\": \"4850.00\",\n      \"currency\": \"LKR\",\n      \"mode\": \"API\",\n      \"status\": \"FAILED\",\n      \"reason\": \"Order cancelled by admin: Customer requested cancellation\",\n      \"note\": null,\n      \"origin\": \"ADMIN\",\n      \"providerReference\": null,\n      \"providerStatus\": \"REJECTED\",\n      \"requestedByUserId\": 4,\n      \"confirmedByUserId\": null,\n      \"confirmedAt\": null,\n      \"createdAt\": \"2026-12-28T05:20:00Z\",\n      \"updatedAt\": \"2026-12-28T05:20:01Z\",\n      \"paymentProvider\": \"FAKE\",\n      \"paymentProviderReference\": \"FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n      \"escalated\": false,\n      \"flagged\": false\n    },\n    {\n      \"id\": 802,\n      \"paymentId\": 502,\n      \"orderId\": 801,\n      \"amount\": \"4850.00\",\n      \"currency\": \"LKR\",\n      \"mode\": \"API\",\n      \"status\": \"COMPLETED\",\n      \"reason\": \"Retry after rejected refund\",\n      \"note\": \"Refund settled\",\n      \"origin\": \"ADMIN\",\n      \"providerReference\": \"FAKE-RF-0A1B2C3D4E5F60718293A4B5C6D7E8F9\",\n      \"providerStatus\": \"CONFIRMED\",\n      \"requestedByUserId\": 4,\n      \"confirmedByUserId\": 4,\n      \"confirmedAt\": \"2026-12-28T05:25:00Z\",\n      \"createdAt\": \"2026-12-28T05:22:00Z\",\n      \"updatedAt\": \"2026-12-28T05:25:00Z\",\n      \"paymentProvider\": \"FAKE\",\n      \"paymentProviderReference\": \"FAKE-7A1C2E3D4F5061728394A5B6C7D8E9F0\",\n      \"escalated\": false,\n      \"flagged\": false\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Admin cancel completed refund returns 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409 Conflict', function () { pm.response.to.have.status(409); });",
+                  "pm.test('returns INVALID_STATE_TRANSITION', function () { pm.expect(pm.response.json().code).to.eql('INVALID_STATE_TRANSITION'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/refunds/{{retryRefundId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "refunds",
+                "{{retryRefundId}}",
+                "cancel"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Too late\"\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "409 Conflict",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/refunds/{{retryRefundId}}/cancel",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "refunds",
+                    "{{retryRefundId}}",
+                    "cancel"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"note\": \"Too late\"\n}"
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"type\": \"https://couzydrezz.example/problems/invalid-state-transition\",\n  \"title\": \"Invalid State Transition\",\n  \"status\": 409,\n  \"detail\": \"Only a REQUESTED or MANUAL_PENDING refund can be cancelled.\",\n  \"instance\": \"/api/v1/admin/refunds/802/cancel\",\n  \"code\": \"INVALID_STATE_TRANSITION\"\n}"
             }
           ]
         }

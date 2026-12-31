@@ -166,16 +166,54 @@ class OrderPaymentFlowIntegrationTest extends AbstractPhase3IntegrationTest {
         assertThat(transitionCount(orderId(orderNumber), "PROCESSING")).isEqualTo(1);
         assertThat(eventCountForPayment(paymentId)).isEqualTo(1);
 
-        // Paid online order cannot be cancelled by the customer in Phase 3.
+        // Phase 4A: cancelling a paid online PROCESSING order releases stock and starts a refund.
         MvcResult cancel = mockMvc.perform(bearer(
                         post("/api/v1/account/orders/" + orderNumber + "/cancel")
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content(json(body("reason", "Too late"))),
+                                .content(json(body("reason", "Changed my mind"))),
                         customer.accessToken()))
+                .andExpect(status().isOk())
                 .andReturn();
-        assertThat(cancel.getResponse().getStatus()).isEqualTo(409);
-        assertThat(parse(cancel).get("code").asString()).isEqualTo("INVALID_STATE_TRANSITION");
-        assertThat(getOrder(customer.accessToken(), orderNumber).get("status").asString()).isEqualTo("PROCESSING");
+        JsonNode cancelledOrder = parse(cancel);
+        assertThat(cancelledOrder.get("status").asString()).isEqualTo("CANCELLED");
+        assertThat(cancelledOrder.get("payment").get("status").asString()).isEqualTo("REFUND_PENDING");
+        assertThat(reservedForVariant(fixture.variantId())).isZero();
+        assertThat(movementCount(orderId(orderNumber), "RELEASE")).isEqualTo(1);
+        String refundKey = "ORD-" + paymentId + "-CUSTOMER";
+        Map<String, Object> refundRow = jdbcTemplate.queryForMap(
+                "SELECT id, status, mode, origin, requested_by_user_id, amount FROM refunds WHERE idempotency_key = ?",
+                refundKey);
+        assertThat(refundRow.get("status")).isEqualTo("PROCESSING");
+        assertThat(refundRow.get("mode")).isEqualTo("API");
+        assertThat(refundRow.get("origin")).isEqualTo("CUSTOMER");
+        assertThat(((Number) refundRow.get("requested_by_user_id")).longValue()).isEqualTo(customer.userId());
+        assertThat(refundRow.get("amount").toString()).isEqualTo("2350.00");
+        long refundId = ((Number) refundRow.get("id")).longValue();
+
+        // A repeated cancel is rejected and does not start a second refund.
+        MvcResult again = mockMvc.perform(bearer(
+                        post("/api/v1/account/orders/" + orderNumber + "/cancel"), customer.accessToken()))
+                .andReturn();
+        assertThat(again.getResponse().getStatus()).isEqualTo(409);
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM refunds WHERE payment_id = ?", Integer.class, paymentId))
+                .isEqualTo(1);
+
+        // Admin confirms the refund after the fake gateway accepted it; payment reaches REFUNDED.
+        MvcResult confirmed = mockMvc.perform(bearer(
+                        post("/api/v1/admin/refunds/" + refundId + "/confirm")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json(body("note", "Refunded"))),
+                        admin.accessToken()))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(parse(confirmed).get("status").asString()).isEqualTo("COMPLETED");
+        assertThat(paymentStatus(paymentId)).isEqualTo("REFUNDED");
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM notification_outbox WHERE template_code = 'REFUND_COMPLETED' AND dedup_key = ?",
+                        Integer.class,
+                        "REFUND_COMPLETED:" + refundId))
+                .isEqualTo(1);
     }
 
     @Test
@@ -415,17 +453,43 @@ class OrderPaymentFlowIntegrationTest extends AbstractPhase3IntegrationTest {
         assertThat(transitionCount(orderId, "CANCELLED")).isEqualTo(1);
         assertThat(reservedForVariant(fixture.variantId())).isZero();
 
-        // Late success after expiry records PAID on the attempt, leaves the order CANCELLED
-        // and stores the Phase 4 refund marker.
+        // Late success after expiry leaves the order CANCELLED and automatically starts
+        // a SYSTEM refund through the fake gateway (Phase 4A carry-over).
         JsonNode lateAck = postSignedWebhook("fake", signedBody(orderNumber, reference, "1550.00", "LKR", "2"));
         assertThat(lateAck.get("status").asString()).isEqualTo("OK");
         JsonNode lateOrder = getOrder(customer.accessToken(), orderNumber);
         assertThat(lateOrder.get("status").asString()).isEqualTo("CANCELLED");
-        assertThat(lateOrder.get("payment").get("status").asString()).isEqualTo("PAID");
-        assertThat(paymentStatus(paymentId)).isEqualTo("PAID");
+        assertThat(lateOrder.get("payment").get("status").asString()).isEqualTo("REFUND_PENDING");
+        assertThat(paymentStatus(paymentId)).isEqualTo("REFUND_PENDING");
         assertThat(eventResultForPayment(paymentId)).isEqualTo("LATE_SUCCESS_REFUND_REQUIRED");
         assertThat(reservedForVariant(fixture.variantId())).isZero();
         assertThat(movementCount(orderId, "RELEASE")).isEqualTo(1);
+        String systemKey = "SYS-" + paymentId + "-LATE_SUCCESS";
+        Map<String, Object> systemRefund = jdbcTemplate.queryForMap(
+                "SELECT id, status, mode, origin, requested_by_user_id, amount, reason FROM refunds WHERE idempotency_key = ?",
+                systemKey);
+        assertThat(systemRefund.get("status")).isEqualTo("PROCESSING");
+        assertThat(systemRefund.get("mode")).isEqualTo("API");
+        assertThat(systemRefund.get("origin")).isEqualTo("SYSTEM");
+        assertThat(systemRefund.get("requested_by_user_id")).isNull();
+        assertThat(systemRefund.get("amount").toString()).isEqualTo("1550.00");
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM refunds WHERE payment_id = ?", Integer.class, paymentId))
+                .isEqualTo(1);
+
+        // A duplicate late-success notification and the refund follow-up job do not start a second refund.
+        postSignedWebhook("fake", signedBody(orderNumber, reference, "1550.00", "LKR", "2"));
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM refunds WHERE payment_id = ?", Integer.class, paymentId))
+                .isEqualTo(1);
+        long lateRefundId = ((Number) systemRefund.get("id")).longValue();
+        mockMvc.perform(bearer(
+                        post("/api/v1/admin/refunds/" + lateRefundId + "/confirm")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json(body("note", "Refunded after late success"))),
+                        admin.accessToken()))
+                .andExpect(status().isOk());
+        assertThat(paymentStatus(paymentId)).isEqualTo("REFUNDED");
 
         // A younger RUNNING job row makes the next run skip without writing a summary row.
         jdbcTemplate.update(

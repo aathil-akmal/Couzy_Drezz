@@ -1,5 +1,6 @@
 package com.couzydrezz.payment.api;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,4 +24,13 @@ public interface PaymentService {
 
     /** Cancels every PENDING attempt for the order; returns how many changed. */
     int cancelPendingAttempts(long orderId);
+
+    /** Online PENDING attempts created at or before the cutoff, oldest first (pending-payment sweep). */
+    List<PaymentAttemptView> findPendingOlderThan(Instant cutoff, int limit);
+
+    /** Marks the order's PENDING COD payment PAID at cash collection (admin deliver). */
+    boolean confirmCodPayment(long orderId, Instant paidAt);
+
+    /** Cancels the order's PENDING COD payment (admin cancel / refused at door). */
+    boolean cancelCodPayment(long orderId, Instant now);
 }

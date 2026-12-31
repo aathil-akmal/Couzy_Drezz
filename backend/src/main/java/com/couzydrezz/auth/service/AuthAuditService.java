@@ -1,26 +1,30 @@
 package com.couzydrezz.auth.service;
 
+import com.couzydrezz.auth.api.AuditEntry;
+import com.couzydrezz.auth.api.AuditRecorder;
 import com.couzydrezz.auth.entity.SecurityAuditLogEntity;
 import com.couzydrezz.auth.repository.SecurityAuditLogRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Writes append-only rows to {@code security_audit_log} (Section 4.11).
- * Joins the caller's transaction when one exists (the audit row's actor FK
- * points at rows the same transaction may be inserting or locking, so an
- * independent transaction would self-deadlock) and opens its own transaction
- * when the caller is non-transactional, as on login failures. Failure paths
- * whose audits must survive an exception either run outside a transaction or
- * mark the exception as non-rollback. Callers never pass raw tokens, cookies
- * or passwords in detail.
+ * Writes append-only rows to {@code security_audit_log} (Section 4.11) and
+ * exposes the published {@link AuditRecorder} port. Joins the caller's
+ * transaction when one exists (the audit row's actor FK points at rows the
+ * same transaction may be inserting or locking, so an independent transaction
+ * would self-deadlock) and opens its own transaction when the caller is
+ * non-transactional, as on login failures. Failure paths whose audits must
+ * survive an exception either run outside a transaction or mark the exception
+ * as non-rollback. Callers never pass raw tokens, cookies or passwords in
+ * detail.
  */
 @Service
-public class AuthAuditService {
+public class AuthAuditService implements AuditRecorder {
 
     private final SecurityAuditLogRepository repository;
     private final Clock clock;
@@ -31,6 +35,7 @@ public class AuthAuditService {
         this.clock = clock;
     }
 
+    @Override
     @Transactional
     public void record(
             Long actorUserId,
@@ -54,6 +59,31 @@ public class AuthAuditService {
                 detailJson,
                 now);
         repository.save(entity);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<AuditEntry> findForTarget(String targetType, Long targetId) {
+        if (targetType == null || targetId == null) {
+            return List.of();
+        }
+        return repository.findByTargetTypeAndTargetIdOrderByIdAsc(targetType, targetId).stream()
+                .map(AuthAuditService::toEntry)
+                .toList();
+    }
+
+    private static AuditEntry toEntry(SecurityAuditLogEntity entity) {
+        return new AuditEntry(
+                entity.getId(),
+                entity.getActorUserId(),
+                entity.getActorEmail(),
+                entity.getAction(),
+                entity.getTargetType(),
+                entity.getTargetId(),
+                entity.getIpAddress(),
+                entity.getUserAgent(),
+                entity.getDetail(),
+                entity.getCreatedAt());
     }
 
     private static String truncate(String value, int max) {

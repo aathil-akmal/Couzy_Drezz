@@ -90,6 +90,11 @@ app:
     return-url: ${PAYMENT_RETURN_URL:}
     cancel-url: ${PAYMENT_CANCEL_URL:}
     web-base-url: ${WEB_BASE_URL:http://localhost:5173}
+    # Phase 4A recovery jobs (Section 9.5). Single-instance @Scheduled defaults.
+    pending-sweep-interval-ms: ${PENDING_SWEEP_INTERVAL_MS:300000}
+    pending-sweep-initial-delay-ms: ${PENDING_SWEEP_INITIAL_DELAY_MS:300000}
+    refund-follow-up-interval-ms: ${REFUND_FOLLOW_UP_INTERVAL_MS:1800000}
+    refund-follow-up-initial-delay-ms: ${REFUND_FOLLOW_UP_INITIAL_DELAY_MS:1800000}
   auth:
     issuer: ${JWT_ISSUER:couzy-drezz-api}
     audience: ${JWT_AUDIENCE:couzy-drezz-web}

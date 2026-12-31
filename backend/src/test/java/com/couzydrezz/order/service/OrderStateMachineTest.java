@@ -24,6 +24,30 @@ class OrderStateMachineTest {
         assertThat(stateMachine.canTransition("SHIPPED", "CANCELLED")).isFalse();
         assertThat(stateMachine.canTransition("DELIVERED", "CANCELLED")).isFalse();
         assertThat(stateMachine.canTransition("CANCELLED", "PROCESSING")).isFalse();
+        assertThat(stateMachine.canTransition("PROCESSING", "DELIVERED")).isFalse();
+        assertThat(stateMachine.canTransition("SHIPPED", "PROCESSING")).isFalse();
+        assertThat(stateMachine.canTransition("DELIVERED", "SHIPPED")).isFalse();
+        assertThat(stateMachine.canTransition("DELIVERED", "CANCELLED")).isFalse();
+        assertThat(stateMachine.canTransition("CANCELLED", "CANCELLED")).isFalse();
+    }
+
+    @Test
+    void open_cod_status_covers_every_non_terminal_order_state() {
+        assertThat(OrderStateMachine.isOpenCodStatus("AWAITING_PAYMENT")).isTrue();
+        assertThat(OrderStateMachine.isOpenCodStatus("PROCESSING")).isTrue();
+        assertThat(OrderStateMachine.isOpenCodStatus("SHIPPED")).isTrue();
+        assertThat(OrderStateMachine.isOpenCodStatus("DELIVERED")).isFalse();
+        assertThat(OrderStateMachine.isOpenCodStatus("CANCELLED")).isFalse();
+    }
+
+    @Test
+    void ship_and_deliver_transitions_are_accepted_but_shipped_cannot_cancel() {
+        stateMachine.assertTransition("PROCESSING", "SHIPPED");
+        stateMachine.assertTransition("SHIPPED", "DELIVERED");
+        assertThatThrownBy(() -> stateMachine.assertTransition("SHIPPED", "CANCELLED"))
+                .isInstanceOf(ApiException.class)
+                .satisfies(exception -> assertThat(((ApiException) exception).getCode())
+                        .isEqualTo("INVALID_STATE_TRANSITION"));
     }
 
     @Test

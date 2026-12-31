@@ -43,4 +43,8 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long>, JpaSp
             + "where o.status = 'AWAITING_PAYMENT' and o.stockReservedUntil is not null "
             + "and o.stockReservedUntil <= :now order by o.stockReservedUntil asc, o.id asc")
     List<OrderEntity> findExpiredAwaitingPayment(@Param("now") Instant now, Pageable pageable);
+
+    @Query("select o.id from OrderEntity o "
+            + "where lower(o.orderNumber) like lower(concat('%', :q, '%')) escape '!' order by o.id asc")
+    List<Long> findIdsByOrderNumberContaining(@Param("q") String query);
 }

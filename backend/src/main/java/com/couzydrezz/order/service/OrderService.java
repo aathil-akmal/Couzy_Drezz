@@ -1,5 +1,6 @@
 package com.couzydrezz.order.service;
 
+import com.couzydrezz.auth.api.AuditRecorder;
 import com.couzydrezz.cart.api.CartCheckoutPort;
 import com.couzydrezz.cart.api.CartLine;
 import com.couzydrezz.catalog.api.CatalogVariantLookup;
@@ -33,6 +34,7 @@ import com.couzydrezz.order.repository.OrderAddressRepository;
 import com.couzydrezz.order.repository.OrderItemRepository;
 import com.couzydrezz.order.repository.OrderRepository;
 import com.couzydrezz.order.repository.OrderStatusHistoryRepository;
+import com.couzydrezz.notification.api.NotificationPort;
 import com.couzydrezz.order.service.OrderPricingService.PricedLine;
 import com.couzydrezz.order.service.OrderPricingService.PricedOrder;
 import com.couzydrezz.payment.api.PaymentAttemptCommand;
@@ -40,6 +42,8 @@ import com.couzydrezz.payment.api.PaymentAttemptView;
 import com.couzydrezz.payment.api.PaymentGateway;
 import com.couzydrezz.payment.api.PaymentService;
 import com.couzydrezz.payment.api.PaymentSummaryResponse;
+import com.couzydrezz.payment.api.RefundService;
+import com.couzydrezz.payment.api.RefundView;
 import com.couzydrezz.user.api.AccountSummary;
 import com.couzydrezz.user.api.AddressSnapshot;
 import com.couzydrezz.user.api.UserAccountService;
@@ -105,6 +109,9 @@ public class OrderService {
     private final OrderNumberGenerator orderNumberGenerator;
     private final OrderStateMachine stateMachine;
     private final OrderProperties orderProperties;
+    private final RefundService refundService;
+    private final AuditRecorder auditRecorder;
+    private final NotificationPort notificationPort;
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
 
@@ -124,6 +131,9 @@ public class OrderService {
             OrderNumberGenerator orderNumberGenerator,
             OrderStateMachine stateMachine,
             OrderProperties orderProperties,
+            RefundService refundService,
+            AuditRecorder auditRecorder,
+            NotificationPort notificationPort,
             Clock clock,
             PlatformTransactionManager transactionManager) {
         this.orderRepository = orderRepository;
@@ -141,6 +151,9 @@ public class OrderService {
         this.orderNumberGenerator = orderNumberGenerator;
         this.stateMachine = stateMachine;
         this.orderProperties = orderProperties;
+        this.refundService = refundService;
+        this.auditRecorder = auditRecorder;
+        this.notificationPort = notificationPort;
         this.clock = clock;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
@@ -382,6 +395,23 @@ public class OrderService {
                 requestHash));
         cartCheckoutPort.clear(userId);
 
+        Map<String, Object> placedPayload = new LinkedHashMap<>();
+        placedPayload.put("orderNumber", orderNumber);
+        placedPayload.put("paymentMethod", paymentMethod);
+        placedPayload.put("grandTotal", Money.format(priced.grandTotal()));
+        placedPayload.put("currency", priced.currency());
+        placedPayload.put("placedAt", now.toString());
+        String recipient = userAccountService
+                .findAccountSummary(userId)
+                .map(AccountSummary::email)
+                .orElse(null);
+        notificationPort.enqueueOrderEvent(
+                "ORDER_PLACED",
+                recipient,
+                "Order " + orderNumber + " placed",
+                placedPayload,
+                "ORDER_PLACED:" + savedOrder.getId());
+
         boolean createRedirect = needsRedirect(savedOrder, attempt);
         return new PlacementTxResult(orderNumber, attempt, createRedirect);
     }
@@ -427,23 +457,42 @@ public class OrderService {
         return loadCustomerOrder(userId, orderNumber);
     }
 
-    /** POST /account/orders/{orderNumber}/cancel: allowed before shipment with stock release. */
-    @Transactional
+    /** POST /account/orders/{orderNumber}/cancel: allowed before shipment with stock release and refund when paid. */
     public OrderResponse cancelOrder(long userId, String orderNumber, CancelOrderRequest request) {
+        return cancelOrder(userId, orderNumber, request, null, null);
+    }
+
+    public OrderResponse cancelOrder(
+            long userId, String orderNumber, CancelOrderRequest request, String ipAddress, String userAgent) {
+        Long[] refundToProcess = new Long[1];
+        transactionTemplate.executeWithoutResult(status -> refundToProcess[0] =
+                cancelOrderTx(userId, orderNumber, request, ipAddress, userAgent));
+        if (refundToProcess[0] != null) {
+            refundService.processApiRefund(refundToProcess[0]);
+        }
+        return loadCustomerOrder(userId, orderNumber);
+    }
+
+    private Long cancelOrderTx(
+            long userId,
+            String orderNumber,
+            CancelOrderRequest request,
+            String ipAddress,
+            String userAgent) {
         OrderEntity order = orderRepository
                 .findByOrderNumberForUpdate(orderNumber)
                 .filter(found -> found.getUserId().equals(userId))
                 .orElseThrow(() -> resourceNotFound("The order does not exist."));
         String fromStatus = order.getStatus();
-        if (OrderEntity.STATUS_PROCESSING.equals(fromStatus) && OrderEntity.PAYMENT_ONLINE.equals(order.getPaymentMethod())) {
-            PaymentAttemptView latest = paymentService.findLatestByOrderId(order.getId()).orElse(null);
-            if (latest != null && PaymentAttemptViewStatus.PAID.equals(latest.status())) {
-                throw invalidState("A paid online order cannot be cancelled by the customer in Phase 3.");
-            }
-        }
+        boolean online = OrderEntity.PAYMENT_ONLINE.equals(order.getPaymentMethod());
+        PaymentAttemptView latest = paymentService.findLatestByOrderId(order.getId()).orElse(null);
+        boolean paidOnline = online && latest != null && PaymentAttemptViewStatus.PAID.equals(latest.status());
         if (!OrderEntity.STATUS_AWAITING_PAYMENT.equals(fromStatus)
                 && !OrderEntity.STATUS_PROCESSING.equals(fromStatus)) {
             stateMachine.assertTransition(fromStatus, OrderEntity.STATUS_CANCELLED);
+        }
+        if (paidOnline && !OrderEntity.STATUS_PROCESSING.equals(fromStatus)) {
+            throw invalidState("A paid online order can only be cancelled while it is PROCESSING.");
         }
         List<OrderItemEntity> items = orderItemRepository.findByOrderIdOrderByIdAsc(order.getId());
         List<StockLine> stockLines = items.stream()
@@ -454,12 +503,26 @@ public class OrderService {
         if (!released.success()) {
             throw invalidState("The stock reservation for this order could not be released.");
         }
-        paymentService.cancelPendingAttempts(order.getId());
-        stateMachine.assertTransition(fromStatus, OrderEntity.STATUS_CANCELLED);
         Instant now = clock.instant();
         String reason = request != null && request.reason() != null && !request.reason().isBlank()
                 ? truncate(request.reason().trim(), 500)
                 : "Cancelled by customer";
+        Long refundId = null;
+        if (paidOnline) {
+            RefundView refund = refundService.startRefundForCancelledOrder(
+                    latest.id(), "CUSTOMER", userId, "Order cancelled by customer: " + reason, now);
+            refundId = refund.id();
+        } else {
+            paymentService.cancelPendingAttempts(order.getId());
+            if (!online) {
+                try {
+                    paymentService.cancelCodPayment(order.getId(), now);
+                } catch (ApiException ignored) {
+                    // COD payment row is expected; ignore only when no PENDING payment exists.
+                }
+            }
+        }
+        stateMachine.assertTransition(fromStatus, OrderEntity.STATUS_CANCELLED);
         order.setStatus(OrderEntity.STATUS_CANCELLED);
         order.setCancelledAt(now);
         order.setCancellationReason(reason);
@@ -467,9 +530,30 @@ public class OrderService {
         orderRepository.saveAndFlush(order);
         historyRepository.saveAndFlush(new OrderStatusHistoryEntity(
                 order.getId(), fromStatus, OrderEntity.STATUS_CANCELLED, userId, reason, now));
-        return buildCustomerOrderResponse(order);
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("orderNumber", order.getOrderNumber());
+        detail.put("reason", reason);
+        if (refundId != null) {
+            detail.put("refundId", refundId);
+        }
+        String actorEmail = userAccountService
+                .findAccountSummary(userId)
+                .map(AccountSummary::email)
+                .orElse(null);
+        auditRecorder.record(
+                userId, actorEmail, "ORDER_CANCELLED", "ORDER", order.getId(), ipAddress, userAgent, detail);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("orderNumber", order.getOrderNumber());
+        payload.put("reason", reason);
+        payload.put("cancelledAt", now.toString());
+        notificationPort.enqueueOrderEvent(
+                "ORDER_CANCELLED",
+                actorEmail,
+                "Your Couzy Drezz order was cancelled",
+                payload,
+                "ORDER_CANCELLED:" + order.getId());
+        return refundId;
     }
-
     /** POST /account/orders/{orderNumber}/payments: retry while AWAITING_PAYMENT and hold valid. */
     public PaymentRetryResponse retryPayment(
             long userId, String orderNumber, String idempotencyKey, String method, String path) {
@@ -840,3 +924,4 @@ public class OrderService {
         private PaymentAttemptViewStatus() {}
     }
 }
+

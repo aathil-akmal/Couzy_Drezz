@@ -4,6 +4,7 @@ import com.couzydrezz.common.exception.ApiException;
 import com.couzydrezz.order.api.OrderPaymentContext;
 import com.couzydrezz.order.api.OrderPaymentPort;
 import com.couzydrezz.payment.api.PaymentGateway;
+import com.couzydrezz.payment.dto.FakeGatewayControlResponse;
 import com.couzydrezz.payment.dto.FakeGatewaySimulationRequest;
 import com.couzydrezz.payment.dto.FakeGatewaySimulationResponse;
 import com.couzydrezz.payment.entity.PaymentEntity;
@@ -74,6 +75,43 @@ public class FakeGatewayService {
                 fakeGateway.providerKey().toLowerCase(), rawBody, "application/x-www-form-urlencoded", Map.of());
         OrderPaymentContext updated = orderPaymentPort.findOrderPaymentContext(order.orderId()).orElse(order);
         return new FakeGatewaySimulationResponse(updated.orderNumber(), outcome, updated.status());
+    }
+
+    /** Test/demo control: script the next refund call outcome for an existing fake payment. */
+    public FakeGatewayControlResponse scriptRefundOutcome(String paymentReference, String outcome) {
+        FakePaymentGateway fakeGateway = requireFakeGateway();
+        requireFakePayment(fakeGateway, paymentReference);
+        fakeGateway.scriptRefundOutcome(paymentReference, outcome);
+        return new FakeGatewayControlResponse(paymentReference, outcome, "Refund outcome scripted.");
+    }
+
+    /** Test/demo control: mark an accepted fake refund as confirmed at the provider. */
+    public FakeGatewayControlResponse confirmRefund(String paymentReference) {
+        FakePaymentGateway fakeGateway = requireFakeGateway();
+        requireFakePayment(fakeGateway, paymentReference);
+        fakeGateway.confirmRefund(paymentReference);
+        return new FakeGatewayControlResponse(paymentReference, "CONFIRMED", "Refund marked REFUNDED at fake gateway.");
+    }
+
+    /** Test/demo control: script the next fetchStatus response for a pending fake payment. */
+    public FakeGatewayControlResponse scriptPaymentStatus(String paymentReference, String outcome) {
+        FakePaymentGateway fakeGateway = requireFakeGateway();
+        requireFakePayment(fakeGateway, paymentReference);
+        fakeGateway.scriptPaymentStatus(paymentReference, outcome, null, null);
+        return new FakeGatewayControlResponse(paymentReference, outcome, "Payment status scripted.");
+    }
+
+    private FakePaymentGateway requireFakeGateway() {
+        if (!(gateway instanceof FakePaymentGateway fakeGateway)) {
+            throw resourceNotFound();
+        }
+        return fakeGateway;
+    }
+
+    private void requireFakePayment(FakePaymentGateway fakeGateway, String paymentReference) {
+        paymentRepository
+                .findByProviderAndProviderReference(fakeGateway.providerKey(), paymentReference)
+                .orElseThrow(FakeGatewayService::resourceNotFound);
     }
 
     private static ApiException resourceNotFound() {

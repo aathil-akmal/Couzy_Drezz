@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Couzy Drezz API",
-    "description": "Couzy Drezz API: Phase 1 identity and access, Phase 2 catalogue, media, admin catalogue and inventory, and Phase 3 cart, addresses, checkout, orders and payments. Access tokens are sent as Authorization: Bearer; the refresh token lives only in the HttpOnly refresh_token cookie scoped to /api/v1/auth and is rotated on every use. Public media is served from the local-disk storage adapter at /api/v1/media/**; admin uploads accept JPEG, PNG or WebP up to 5 MB and store metadata-stripped bytes under server-generated keys. Phase 3 prices every cart, preview and order from the database, reserves stock atomically, requires an Idempotency-Key when placing an order or retrying payment, and lets local/test profiles run a fake gateway whose notifications are signed and processed through POST /api/v1/webhooks/payments/{provider}.",
+    "description": "Couzy Drezz API: Phase 1 identity and access, Phase 2 catalogue, media, admin catalogue and inventory, Phase 3 cart, addresses, checkout, orders and payments, and Phase 4A admin fulfilment, refunds, payment administration and scheduled payment/refund jobs against the fake gateway. Access tokens are sent as Authorization: Bearer; the refresh token lives only in the HttpOnly refresh_token cookie scoped to /api/v1/auth and is rotated on every use. Public media is served from the local-disk storage adapter at /api/v1/media/**; admin uploads accept JPEG, PNG or WebP up to 5 MB and store metadata-stripped bytes under server-generated keys. Orders price from the database, reserve stock atomically, require an Idempotency-Key when placing an order, retrying payment or requesting a refund, and let local/test profiles run a fake gateway whose notifications are signed and processed through POST /api/v1/webhooks/payments/{provider}. Phase 4A adds admin ship/deliver/cancel, full refunds with Admin/System origin records, payment monitoring with stuck/refund-pending flags and local-only fake gateway refund/status controls; real PayHere integration and email delivery are deferred.",
     "version": "v1"
   },
   "servers": [
@@ -71,6 +71,14 @@
     {
       "name": "Payments",
       "description": "Public payment capability configuration"
+    },
+    {
+      "name": "Admin payments",
+      "description": "Admin payment monitoring, detail and refund initiation"
+    },
+    {
+      "name": "Admin refunds",
+      "description": "Admin refund list, detail, confirmation and cancellation"
     }
   ],
   "paths": {
@@ -499,7 +507,7 @@
             }
           },
           "409": {
-            "description": "Conflict: INSUFFICIENT_STOCK, CART_EMPTY, IDEMPOTENCY_KEY_REUSED, INVALID_STATE_TRANSITION, ORDER_NOT_PAYABLE or TOO_MANY_OPEN_COD_ORDERS",
+            "description": "Conflict: INSUFFICIENT_STOCK, CART_EMPTY, IDEMPOTENCY_KEY_REUSED, INVALID_STATE_TRANSITION, ORDER_NOT_PAYABLE, TOO_MANY_OPEN_COD_ORDERS, REFUND_NOT_ALLOWED or RESERVATION_EXPIRED",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -707,7 +715,7 @@
           "Orders"
         ],
         "summary": "Cancel an AWAITING_PAYMENT or PROCESSING order before shipment",
-        "description": "AWAITING_PAYMENT and unpaid/COD PROCESSING orders can be cancelled; paid online PROCESSING orders, SHIPPED, DELIVERED and already CANCELLED orders return 409 INVALID_STATE_TRANSITION. Reserved stock is released idempotently.",
+        "description": "AWAITING_PAYMENT and PROCESSING orders can be cancelled; a paid online PROCESSING order is cancelled, its reservation released and a CUSTOMER-origin refund (ORD-<paymentId>-CUSTOMER) started. SHIPPED, DELIVERED and already CANCELLED orders return 409 INVALID_STATE_TRANSITION. Reserved stock is released idempotently.",
         "operationId": "cancelOrder",
         "parameters": [
           {
@@ -772,7 +780,7 @@
             }
           },
           "409": {
-            "description": "Conflict: INSUFFICIENT_STOCK, CART_EMPTY, IDEMPOTENCY_KEY_REUSED, INVALID_STATE_TRANSITION, ORDER_NOT_PAYABLE or TOO_MANY_OPEN_COD_ORDERS",
+            "description": "Conflict: INSUFFICIENT_STOCK, CART_EMPTY, IDEMPOTENCY_KEY_REUSED, INVALID_STATE_TRANSITION, ORDER_NOT_PAYABLE, TOO_MANY_OPEN_COD_ORDERS, REFUND_NOT_ALLOWED or RESERVATION_EXPIRED",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -859,7 +867,7 @@
             }
           },
           "409": {
-            "description": "Conflict: INSUFFICIENT_STOCK, CART_EMPTY, IDEMPOTENCY_KEY_REUSED, INVALID_STATE_TRANSITION, ORDER_NOT_PAYABLE or TOO_MANY_OPEN_COD_ORDERS",
+            "description": "Conflict: INSUFFICIENT_STOCK, CART_EMPTY, IDEMPOTENCY_KEY_REUSED, INVALID_STATE_TRANSITION, ORDER_NOT_PAYABLE, TOO_MANY_OPEN_COD_ORDERS, REFUND_NOT_ALLOWED or RESERVATION_EXPIRED",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1991,7 +1999,7 @@
           "Admin orders"
         ],
         "summary": "Paged order queue (defaults to PROCESSING, oldest first)",
-        "description": "Read-only Phase 3 queue. status defaults to PROCESSING and accepts ALL; paymentMethod accepts COD, ONLINE or ALL; from/to accept an ISO-8601 instant or yyyy-MM-dd (UTC day boundaries); q matches order number or customer email; sort is newest, oldest (default) or total_desc.",
+        "description": "status defaults to PROCESSING and accepts ALL; paymentMethod accepts COD, ONLINE or ALL; from/to accept an ISO-8601 instant or yyyy-MM-dd (UTC day boundaries); q matches order number or customer email; sort is newest, oldest (default) or total_desc.",
         "operationId": "adminListOrders",
         "parameters": [
           {
@@ -2169,7 +2177,7 @@
         "tags": [
           "Admin orders"
         ],
-        "summary": "Full order detail with customer, items, addresses, payments, history and stock movements",
+        "summary": "Full order detail with customer, items, addresses, payments, refunds, history and stock movements",
         "operationId": "adminGetOrder",
         "parameters": [
           {
@@ -2215,6 +2223,692 @@
           },
           "404": {
             "description": "RESOURCE_NOT_FOUND (missing resource or not owned by the caller)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/orders/{orderNumber}/cancel": {
+      "post": {
+        "tags": [
+          "Admin orders"
+        ],
+        "summary": "Cancel an order before shipment (or record a refused COD parcel) and start a refund when paid online",
+        "description": "Allowed from AWAITING_PAYMENT or PROCESSING with a required reason; releases the reservation and cancels an unpaid COD payment. A paid online payment starts an ADMIN-origin refund (ORD-<paymentId>-ADMIN) through the gateway after commit. Exception recorded in docs/phase-notes/phase-4a.md: a refused COD parcel already SHIPPED is cancelled with RETURN movements.",
+        "operationId": "adminCancelOrder",
+        "parameters": [
+          {
+            "name": "orderNumber",
+            "in": "path",
+            "required": true,
+            "description": "Readable order number",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminCancelOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cancelled order detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED or INVALID_SIGNATURE",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_TOKEN or TOKEN_EXPIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (ADMIN role required)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND (missing resource or not owned by the caller)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: INSUFFICIENT_STOCK, CART_EMPTY, IDEMPOTENCY_KEY_REUSED, INVALID_STATE_TRANSITION, ORDER_NOT_PAYABLE, TOO_MANY_OPEN_COD_ORDERS, REFUND_NOT_ALLOWED or RESERVATION_EXPIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/orders/{orderNumber}/deliver": {
+      "post": {
+        "tags": [
+          "Admin orders"
+        ],
+        "summary": "Deliver a SHIPPED order; COD requires codCollected=true",
+        "description": "SHIPPED -> DELIVERED. A COD order requires codCollected=true and marks its COD payment PAID with paid_at; an online order must already have a PAID payment. Inline errors: 400 VALIDATION_FAILED when COD cash collection is not confirmed.",
+        "operationId": "adminDeliverOrder",
+        "parameters": [
+          {
+            "name": "orderNumber",
+            "in": "path",
+            "required": true,
+            "description": "Readable order number",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeliverOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Delivered order detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED or INVALID_SIGNATURE",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_TOKEN or TOKEN_EXPIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (ADMIN role required)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND (missing resource or not owned by the caller)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: INSUFFICIENT_STOCK, CART_EMPTY, IDEMPOTENCY_KEY_REUSED, INVALID_STATE_TRANSITION, ORDER_NOT_PAYABLE, TOO_MANY_OPEN_COD_ORDERS, REFUND_NOT_ALLOWED or RESERVATION_EXPIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/orders/{orderNumber}/ship": {
+      "post": {
+        "tags": [
+          "Admin orders"
+        ],
+        "summary": "Ship a PROCESSING order and convert reservations to SALE movements",
+        "description": "PROCESSING -> SHIPPED. Requires carrier and trackingNumber, optional trackingUrl. Converts each reserved line to SALE atomically and appends status history, audit and ORDER_SHIPPED outbox rows. Replaying identical tracking details is idempotent; an expired or released reservation returns 409 INVALID_STATE_TRANSITION.",
+        "operationId": "adminShipOrder",
+        "parameters": [
+          {
+            "name": "orderNumber",
+            "in": "path",
+            "required": true,
+            "description": "Readable order number",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShipOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Shipped order detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED or INVALID_SIGNATURE",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_TOKEN or TOKEN_EXPIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (ADMIN role required)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND (missing resource or not owned by the caller)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: INSUFFICIENT_STOCK, CART_EMPTY, IDEMPOTENCY_KEY_REUSED, INVALID_STATE_TRANSITION, ORDER_NOT_PAYABLE, TOO_MANY_OPEN_COD_ORDERS, REFUND_NOT_ALLOWED or RESERVATION_EXPIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/payments": {
+      "get": {
+        "tags": [
+          "Admin payments"
+        ],
+        "summary": "Paged payment monitoring with stuck and refund-pending flags",
+        "description": "Filters status, provider (FAKE/PayHere), from/to (ISO-8601 instant or yyyy-MM-dd UTC), q (provider reference or order number substring), stuck (PENDING older than 5 minutes or REFUND_PENDING older than 24 hours) and refundPending (alias refund-pending; status REFUND_PENDING).",
+        "operationId": "adminListPayments",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Payment status filter",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "PAID",
+                "FAILED",
+                "CANCELLED",
+                "REFUND_PENDING",
+                "REFUNDED",
+                "CHARGEBACK"
+              ]
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "description": "Payment provider filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "Created-at lower bound (ISO-8601 instant or yyyy-MM-dd)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Created-at upper bound (ISO-8601 instant or yyyy-MM-dd)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Provider reference or order number substring",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stuck",
+            "in": "query",
+            "required": false,
+            "description": "Only stuck attempts (boolean)",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "refundPending",
+            "in": "query",
+            "required": false,
+            "description": "Only payments with status REFUND_PENDING (boolean)",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "refund-pending",
+            "in": "query",
+            "required": false,
+            "description": "Alias of refundPending (boolean)",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "1-based page number",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "Items per page (1-100)",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Admin payment page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminPaymentSummaryResponse"
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "pageSize": {
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "totalItems": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "totalPages": {
+                      "type": "integer",
+                      "format": "int32"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "pageSize",
+                    "totalItems",
+                    "totalPages"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED or INVALID_SIGNATURE",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_TOKEN or TOKEN_EXPIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (ADMIN role required)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/payments/{id}": {
+      "get": {
+        "tags": [
+          "Admin payments"
+        ],
+        "summary": "Payment detail with linked order summary, attempts, processed webhook events and refunds",
+        "operationId": "adminGetPayment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Payment attempt ID",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Admin payment detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPaymentDetailResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_TOKEN or TOKEN_EXPIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (ADMIN role required)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND (missing resource or not owned by the caller)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/payments/{id}/refunds": {
+      "post": {
+        "tags": [
+          "Admin payments"
+        ],
+        "summary": "Start a full refund for a PAID payment (requires Idempotency-Key; asynchronous 202)",
+        "description": "Requires Idempotency-Key and a reason. Full refunds only: a requested amount below the payment amount returns 422 PARTIAL_REFUND_UNSUPPORTED. The same key with the same payload replays the original refund; the same key with a different payload returns 409 IDEMPOTENCY_KEY_REUSED. Card payments call the gateway refund after commit (API mode); other methods create a MANUAL_PENDING refund; an offline COD refund is recorded COMPLETED with a required note. An unavailable gateway returns 502 PAYMENT_PROVIDER_ERROR while the refund stays tracked.",
+        "operationId": "adminRequestRefund",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Payment attempt ID",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Client-generated per-refund-attempt key (generated when the dialog opens and reused on retry)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRefundRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Refund accepted for processing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundSummaryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED or INVALID_SIGNATURE",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_TOKEN or TOKEN_EXPIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (ADMIN role required)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND (missing resource or not owned by the caller)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: INSUFFICIENT_STOCK, CART_EMPTY, IDEMPOTENCY_KEY_REUSED, INVALID_STATE_TRANSITION, ORDER_NOT_PAYABLE, TOO_MANY_OPEN_COD_ORDERS, REFUND_NOT_ALLOWED or RESERVATION_EXPIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "PARTIAL_REFUND_UNSUPPORTED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "PAYMENT_PROVIDER_ERROR",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3580,6 +4274,435 @@
         ]
       }
     },
+    "/api/v1/admin/refunds": {
+      "get": {
+        "tags": [
+          "Admin refunds"
+        ],
+        "summary": "Paged refund list; filters status, mode, from, to",
+        "description": "Filters status (REQUESTED, PROCESSING, MANUAL_PENDING, COMPLETED, FAILED, CANCELLED), mode (API, MANUAL) and created-at range from/to (ISO-8601 instant or yyyy-MM-dd UTC).",
+        "operationId": "adminListRefunds",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Refund status filter",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "REQUESTED",
+                "PROCESSING",
+                "MANUAL_PENDING",
+                "COMPLETED",
+                "FAILED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "description": "Refund mode filter",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "API",
+                "MANUAL"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "Created-at lower bound (ISO-8601 instant or yyyy-MM-dd)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Created-at upper bound (ISO-8601 instant or yyyy-MM-dd)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "1-based page number",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "Items per page (1-100)",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Admin refund page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/RefundSummaryResponse"
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "pageSize": {
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "totalItems": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "totalPages": {
+                      "type": "integer",
+                      "format": "int32"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "pageSize",
+                    "totalItems",
+                    "totalPages"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED or INVALID_SIGNATURE",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_TOKEN or TOKEN_EXPIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (ADMIN role required)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/refunds/{id}": {
+      "get": {
+        "tags": [
+          "Admin refunds"
+        ],
+        "summary": "Refund detail with payment, order, provider reference and confirmation history",
+        "operationId": "adminGetRefund",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Refund ID",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Admin refund detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRefundDetailResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_TOKEN or TOKEN_EXPIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (ADMIN role required)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND (missing resource or not owned by the caller)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/refunds/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Admin refunds"
+        ],
+        "summary": "Withdraw a refund that has not executed yet",
+        "description": "REQUESTED or MANUAL_PENDING refund -> CANCELLED and payment REFUND_PENDING -> PAID.",
+        "operationId": "adminCancelRefund",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Refund ID",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundNoteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cancelled refund",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundSummaryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED or INVALID_SIGNATURE",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_TOKEN or TOKEN_EXPIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (ADMIN role required)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND (missing resource or not owned by the caller)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: INSUFFICIENT_STOCK, CART_EMPTY, IDEMPOTENCY_KEY_REUSED, INVALID_STATE_TRANSITION, ORDER_NOT_PAYABLE, TOO_MANY_OPEN_COD_ORDERS, REFUND_NOT_ALLOWED or RESERVATION_EXPIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/refunds/{id}/confirm": {
+      "post": {
+        "tags": [
+          "Admin refunds"
+        ],
+        "summary": "Confirm that the money has gone back",
+        "description": "PROCESSING (API) or MANUAL_PENDING refund -> COMPLETED and payment REFUND_PENDING -> REFUNDED. Appends REFUND_CONFIRMED audit and REFUND_COMPLETED outbox rows. Repeating the confirmation returns 409 INVALID_STATE_TRANSITION and never applies twice.",
+        "operationId": "adminConfirmRefund",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Refund ID",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundNoteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Completed refund",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundSummaryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED or INVALID_SIGNATURE",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_TOKEN or TOKEN_EXPIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (ADMIN role required)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND (missing resource or not owned by the caller)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: INSUFFICIENT_STOCK, CART_EMPTY, IDEMPOTENCY_KEY_REUSED, INVALID_STATE_TRANSITION, ORDER_NOT_PAYABLE, TOO_MANY_OPEN_COD_ORDERS, REFUND_NOT_ALLOWED or RESERVATION_EXPIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/admin/sizes": {
       "get": {
         "tags": [
@@ -4295,7 +5418,7 @@
             }
           },
           "409": {
-            "description": "Conflict: INSUFFICIENT_STOCK, CART_EMPTY, IDEMPOTENCY_KEY_REUSED, INVALID_STATE_TRANSITION, ORDER_NOT_PAYABLE or TOO_MANY_OPEN_COD_ORDERS",
+            "description": "Conflict: INSUFFICIENT_STOCK, CART_EMPTY, IDEMPOTENCY_KEY_REUSED, INVALID_STATE_TRANSITION, ORDER_NOT_PAYABLE, TOO_MANY_OPEN_COD_ORDERS, REFUND_NOT_ALLOWED or RESERVATION_EXPIRED",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4383,7 +5506,7 @@
             }
           },
           "409": {
-            "description": "Conflict: INSUFFICIENT_STOCK, CART_EMPTY, IDEMPOTENCY_KEY_REUSED, INVALID_STATE_TRANSITION, ORDER_NOT_PAYABLE or TOO_MANY_OPEN_COD_ORDERS",
+            "description": "Conflict: INSUFFICIENT_STOCK, CART_EMPTY, IDEMPOTENCY_KEY_REUSED, INVALID_STATE_TRANSITION, ORDER_NOT_PAYABLE, TOO_MANY_OPEN_COD_ORDERS, REFUND_NOT_ALLOWED or RESERVATION_EXPIRED",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4596,7 +5719,7 @@
             }
           },
           "409": {
-            "description": "Conflict: INSUFFICIENT_STOCK, CART_EMPTY, IDEMPOTENCY_KEY_REUSED, INVALID_STATE_TRANSITION, ORDER_NOT_PAYABLE or TOO_MANY_OPEN_COD_ORDERS",
+            "description": "Conflict: INSUFFICIENT_STOCK, CART_EMPTY, IDEMPOTENCY_KEY_REUSED, INVALID_STATE_TRANSITION, ORDER_NOT_PAYABLE, TOO_MANY_OPEN_COD_ORDERS, REFUND_NOT_ALLOWED or RESERVATION_EXPIRED",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4684,7 +5807,251 @@
             }
           },
           "409": {
-            "description": "Conflict: INSUFFICIENT_STOCK, CART_EMPTY, IDEMPOTENCY_KEY_REUSED, INVALID_STATE_TRANSITION, ORDER_NOT_PAYABLE or TOO_MANY_OPEN_COD_ORDERS",
+            "description": "Conflict: INSUFFICIENT_STOCK, CART_EMPTY, IDEMPOTENCY_KEY_REUSED, INVALID_STATE_TRANSITION, ORDER_NOT_PAYABLE, TOO_MANY_OPEN_COD_ORDERS, REFUND_NOT_ALLOWED or RESERVATION_EXPIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/fake-gateway/payments/{paymentReference}/status": {
+      "post": {
+        "tags": [
+          "Fake gateway"
+        ],
+        "summary": "Admin demo control: script the next fake fetchStatus response for a payment",
+        "description": "Admin-only. Scripts what the fake fetchStatus adapter returns to the pending-payment sweep (PAID, FAILED, CANCELLED or PENDING).",
+        "operationId": "scriptFakePaymentStatus",
+        "parameters": [
+          {
+            "name": "paymentReference",
+            "in": "path",
+            "required": true,
+            "description": "Provider payment reference",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FakeGatewayPaymentStatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Payment status scripted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FakeGatewayControlResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED or INVALID_SIGNATURE",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_TOKEN or TOKEN_EXPIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (ADMIN role required)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND (missing resource or not owned by the caller)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/fake-gateway/refunds/{paymentReference}/confirm": {
+      "post": {
+        "tags": [
+          "Fake gateway"
+        ],
+        "summary": "Admin demo control: mark an accepted fake refund as settled at the provider",
+        "description": "Admin-only. Marks the fake provider refund REFUNDED so fetchStatus reports REFUNDED to the refund follow-up job.",
+        "operationId": "confirmFakeRefund",
+        "parameters": [
+          {
+            "name": "paymentReference",
+            "in": "path",
+            "required": true,
+            "description": "Provider payment reference",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Refund marked REFUNDED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FakeGatewayControlResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_TOKEN or TOKEN_EXPIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (ADMIN role required)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND (missing resource or not owned by the caller)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/fake-gateway/refunds/{paymentReference}/outcome": {
+      "post": {
+        "tags": [
+          "Fake gateway"
+        ],
+        "summary": "Admin demo control: script the next fake refund outcome",
+        "description": "Admin-only, active only for the fake adapter. Scripts the next fake refund call for the reference: ACCEPTED (default, leaves the refund PROCESSING), CONFIRMED (settles immediately to REFUNDED), REJECTED (refund FAILED and payment returns PAID) or TIMEOUT (refund PROCESSING with providerStatus TIMEOUT and payment stays REFUND_PENDING, flagged).",
+        "operationId": "scriptFakeRefundOutcome",
+        "parameters": [
+          {
+            "name": "paymentReference",
+            "in": "path",
+            "required": true,
+            "description": "Provider payment reference",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FakeGatewayRefundOutcomeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Refund outcome scripted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FakeGatewayControlResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED or INVALID_SIGNATURE",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_TOKEN or TOKEN_EXPIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (ADMIN role required)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND (missing resource or not owned by the caller)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8485,6 +9852,12 @@
               "$ref": "#/components/schemas/PaymentSummaryResponse"
             }
           },
+          "refunds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefundSummaryResponse"
+            }
+          },
           "statusHistory": {
             "type": "array",
             "items": {
@@ -8513,6 +9886,7 @@
           "shippingAddress",
           "items",
           "payments",
+          "refunds",
           "statusHistory",
           "stockMovements"
         ]
@@ -8573,6 +9947,925 @@
         },
         "required": [
           "fakeGatewayEnabled"
+        ]
+      },
+      "ShipOrderRequest": {
+        "type": "object",
+        "properties": {
+          "carrier": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "trackingNumber": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "trackingUrl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "carrier",
+          "trackingNumber"
+        ]
+      },
+      "DeliverOrderRequest": {
+        "type": "object",
+        "properties": {
+          "codCollected": {
+            "anyOf": [
+              {
+                "type": "boolean",
+                "description": "Required true for cash-on-delivery orders"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "AdminCancelOrderRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "CreateRefundRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Optional full refund amount; partial amounts return 422 PARTIAL_REFUND_UNSUPPORTED"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "description": "Required when recording an offline COD refund"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "RefundNoteRequest": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "RefundSummaryResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "paymentId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "orderId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "amount": {
+            "type": "string",
+            "example": "2350.00"
+          },
+          "currency": {
+            "type": "string",
+            "example": "LKR"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "API",
+              "MANUAL"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "REQUESTED",
+              "PROCESSING",
+              "MANUAL_PENDING",
+              "COMPLETED",
+              "FAILED",
+              "CANCELLED"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "ADMIN",
+              "CUSTOMER",
+              "SYSTEM"
+            ]
+          },
+          "providerReference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "providerStatus": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestedByUserId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confirmedByUserId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confirmedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paymentProvider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paymentProviderReference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "escalated": {
+            "type": "boolean"
+          },
+          "flagged": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "paymentId",
+          "orderId",
+          "amount",
+          "currency",
+          "mode",
+          "status",
+          "reason",
+          "origin",
+          "createdAt",
+          "updatedAt",
+          "escalated",
+          "flagged"
+        ]
+      },
+      "AdminPaymentSummaryResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "orderId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "customerEmail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider": {
+            "type": "string",
+            "example": "FAKE"
+          },
+          "providerReference": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "PAID",
+              "FAILED",
+              "CANCELLED",
+              "REFUND_PENDING",
+              "REFUNDED",
+              "CHARGEBACK"
+            ]
+          },
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string",
+            "example": "LKR"
+          },
+          "methodDetail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failureCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failureMessage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paidAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "refundedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "stuck": {
+            "type": "boolean",
+            "description": "PENDING older than 5 minutes or REFUND_PENDING older than 24 hours"
+          },
+          "refundPending": {
+            "type": "boolean"
+          },
+          "chargeback": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "provider",
+          "providerReference",
+          "status",
+          "amount",
+          "currency",
+          "createdAt",
+          "updatedAt",
+          "stuck",
+          "refundPending",
+          "chargeback"
+        ]
+      },
+      "AdminOrderSnapshotResponse": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string"
+          },
+          "paymentMethod": {
+            "type": "string",
+            "enum": [
+              "COD",
+              "ONLINE"
+            ]
+          },
+          "currency": {
+            "type": "string"
+          },
+          "grandTotal": {
+            "type": "string"
+          },
+          "placedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "confirmedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shippedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deliveredAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cancelledAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cancellationReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "customerEmail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "customerName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "orderId",
+          "orderNumber",
+          "userId",
+          "status",
+          "paymentMethod",
+          "currency",
+          "grandTotal",
+          "placedAt"
+        ]
+      },
+      "PaymentEventResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "providerEventId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "eventType": {
+            "type": "string"
+          },
+          "signatureVerified": {
+            "type": "boolean"
+          },
+          "processingResult": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "payload": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Sanitised event payload without secrets or card data"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "processedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "eventType",
+          "signatureVerified",
+          "receivedAt"
+        ]
+      },
+      "AdminPaymentDetailResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "orderId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "provider": {
+            "type": "string",
+            "example": "FAKE"
+          },
+          "providerReference": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "PAID",
+              "FAILED",
+              "CANCELLED",
+              "REFUND_PENDING",
+              "REFUNDED",
+              "CHARGEBACK"
+            ]
+          },
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string",
+            "example": "LKR"
+          },
+          "methodDetail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "redirectUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failureCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failureMessage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "providerRefundReference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paidAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "refundedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "stuck": {
+            "type": "boolean"
+          },
+          "refundPending": {
+            "type": "boolean"
+          },
+          "chargeback": {
+            "type": "boolean"
+          },
+          "order": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminOrderSnapshotResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentSummaryResponse"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentEventResponse"
+            }
+          },
+          "refunds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefundSummaryResponse"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "provider",
+          "providerReference",
+          "status",
+          "amount",
+          "currency",
+          "createdAt",
+          "updatedAt",
+          "stuck",
+          "refundPending",
+          "chargeback",
+          "order",
+          "attempts",
+          "events",
+          "refunds"
+        ]
+      },
+      "AdminRefundAuditResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actorUserId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "actorEmail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "createdAt"
+        ]
+      },
+      "AdminRefundDetailResponse": {
+        "type": "object",
+        "properties": {
+          "refund": {
+            "$ref": "#/components/schemas/RefundSummaryResponse"
+          },
+          "payment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentSummaryResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "order": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminOrderSnapshotResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminRefundAuditResponse"
+            }
+          }
+        },
+        "required": [
+          "refund",
+          "payment",
+          "order",
+          "history"
+        ]
+      },
+      "FakeGatewayRefundOutcomeRequest": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "ACCEPTED",
+              "CONFIRMED",
+              "REJECTED",
+              "TIMEOUT"
+            ]
+          }
+        },
+        "required": [
+          "outcome"
+        ]
+      },
+      "FakeGatewayPaymentStatusRequest": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "PAID",
+              "FAILED",
+              "CANCELLED",
+              "PENDING"
+            ]
+          }
+        },
+        "required": [
+          "outcome"
+        ]
+      },
+      "FakeGatewayControlResponse": {
+        "type": "object",
+        "properties": {
+          "paymentReference": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "paymentReference",
+          "outcome",
+          "message"
         ]
       }
     },

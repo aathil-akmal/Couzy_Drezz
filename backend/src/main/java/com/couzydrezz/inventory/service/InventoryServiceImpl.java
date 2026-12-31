@@ -195,6 +195,102 @@ public class InventoryServiceImpl implements InventoryService {
     }
 
     @Override
+    @Transactional
+    public StockReservationOutcome convertReservationToSale(
+            long orderId, List<StockLine> lines, Long actorUserId, String reason) {
+        if (lines == null || lines.isEmpty()) {
+            return StockReservationOutcome.ok();
+        }
+        Instant now = clock.instant();
+        String normalizedReason = truncate(reason == null || reason.isBlank() ? "Order shipped" : reason.trim());
+        for (StockLine line : lines) {
+            if (movementRepository.existsByOrderIdAndVariantIdAndType(
+                    orderId, line.variantId(), InventoryMovementEntity.TYPE_SALE)) {
+                continue;
+            }
+            if (movementRepository.existsByOrderIdAndVariantIdAndType(
+                    orderId, line.variantId(), InventoryMovementEntity.TYPE_RELEASE)) {
+                int available = inventoryRepository
+                        .findByVariantId(line.variantId())
+                        .map(InventoryEntity::availableQuantity)
+                        .orElse(0);
+                return StockReservationOutcome.insufficientStock(line.variantId(), available);
+            }
+            int updated = inventoryRepository.sell(line.variantId(), line.quantity(), now);
+            if (updated == 0) {
+                int available = inventoryRepository
+                        .findByVariantId(line.variantId())
+                        .map(InventoryEntity::availableQuantity)
+                        .orElse(0);
+                return StockReservationOutcome.insufficientStock(line.variantId(), available);
+            }
+            movementRepository.save(new InventoryMovementEntity(
+                    line.variantId(),
+                    orderId,
+                    InventoryMovementEntity.TYPE_SALE,
+                    -line.quantity(),
+                    -line.quantity(),
+                    normalizedReason,
+                    actorUserId,
+                    now));
+        }
+        movementRepository.flush();
+        return StockReservationOutcome.ok();
+    }
+
+    @Override
+    @Transactional
+    public StockReservationOutcome returnForOrder(
+            long orderId, List<StockLine> lines, Long actorUserId, String reason) {
+        if (lines == null || lines.isEmpty()) {
+            return StockReservationOutcome.ok();
+        }
+        Instant now = clock.instant();
+        String normalizedReason = truncate(reason == null || reason.isBlank() ? "Refused delivery return" : reason.trim());
+        for (StockLine line : lines) {
+            if (movementRepository.existsByOrderIdAndVariantIdAndType(
+                    orderId, line.variantId(), InventoryMovementEntity.TYPE_RETURN)) {
+                continue;
+            }
+            int updated = inventoryRepository.returnStock(line.variantId(), line.quantity(), now);
+            if (updated == 0) {
+                return StockReservationOutcome.insufficientStock(line.variantId(), 0);
+            }
+            movementRepository.save(new InventoryMovementEntity(
+                    line.variantId(),
+                    orderId,
+                    InventoryMovementEntity.TYPE_RETURN,
+                    line.quantity(),
+                    0,
+                    normalizedReason,
+                    actorUserId,
+                    now));
+        }
+        movementRepository.flush();
+        return StockReservationOutcome.ok();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasActiveReservationForOrder(long orderId, List<StockLine> lines) {
+        if (lines == null || lines.isEmpty()) {
+            return false;
+        }
+        for (StockLine line : lines) {
+            boolean reserved = movementRepository.existsByOrderIdAndVariantIdAndType(
+                    orderId, line.variantId(), InventoryMovementEntity.TYPE_RESERVATION);
+            boolean released = movementRepository.existsByOrderIdAndVariantIdAndType(
+                    orderId, line.variantId(), InventoryMovementEntity.TYPE_RELEASE);
+            boolean sold = movementRepository.existsByOrderIdAndVariantIdAndType(
+                    orderId, line.variantId(), InventoryMovementEntity.TYPE_SALE);
+            if (!reserved || released || sold) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<OrderMovementView> findMovementsForOrder(long orderId) {
         return movementRepository.findByOrderIdOrderByCreatedAtAscIdAsc(orderId).stream()

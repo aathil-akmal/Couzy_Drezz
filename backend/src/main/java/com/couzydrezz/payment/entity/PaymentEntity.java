@@ -217,6 +217,27 @@ public class PaymentEntity {
         this.updatedAt = now;
     }
 
+    public void markRefundPending(Instant now) {
+        this.status = STATUS_REFUND_PENDING;
+        this.updatedAt = now;
+    }
+
+    public void markRefunded(Instant now) {
+        this.status = STATUS_REFUNDED;
+        this.refundedAt = now;
+        this.updatedAt = now;
+    }
+
+    /** Rejected or withdrawn refund: the payment returns to PAID so a fresh refund can be attempted. */
+    public void returnToPaid(Instant now) {
+        this.status = STATUS_PAID;
+        this.updatedAt = now;
+    }
+
+    public void setProviderRefundReference(String providerRefundReference) {
+        this.providerRefundReference = providerRefundReference;
+    }
+
     public void touch(Instant now) {
         this.updatedAt = now;
     }

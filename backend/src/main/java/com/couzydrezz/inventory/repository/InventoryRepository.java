@@ -52,4 +52,26 @@ public interface InventoryRepository extends JpaRepository<InventoryEntity, Long
             + "i.version = i.version + 1, i.updatedAt = :now "
             + "where i.variantId = :variantId AND i.quantityReserved >= :quantity")
     int release(@Param("variantId") Long variantId, @Param("quantity") int quantity, @Param("now") Instant now);
+
+    /**
+     * Single conditional UPDATE converting a reservation into a sale: both the
+     * reserved and on-hand quantities drop by the shipped quantity in one
+     * statement so two concurrent ship requests cannot double-consume stock.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("update InventoryEntity i "
+            + "set i.quantityOnHand = i.quantityOnHand - :quantity, "
+            + "i.quantityReserved = i.quantityReserved - :quantity, "
+            + "i.version = i.version + 1, i.updatedAt = :now "
+            + "where i.variantId = :variantId "
+            + "AND i.quantityReserved >= :quantity AND i.quantityOnHand >= :quantity")
+    int sell(@Param("variantId") Long variantId, @Param("quantity") int quantity, @Param("now") Instant now);
+
+    /** Single conditional UPDATE putting returned goods back on hand (refused COD parcel). */
+    @Modifying(flushAutomatically = true)
+    @Query("update InventoryEntity i "
+            + "set i.quantityOnHand = i.quantityOnHand + :quantity, "
+            + "i.version = i.version + 1, i.updatedAt = :now "
+            + "where i.variantId = :variantId")
+    int returnStock(@Param("variantId") Long variantId, @Param("quantity") int quantity, @Param("now") Instant now);
 }

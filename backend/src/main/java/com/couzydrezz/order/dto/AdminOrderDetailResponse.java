@@ -1,6 +1,7 @@
 package com.couzydrezz.order.dto;
 
 import com.couzydrezz.payment.api.PaymentSummaryResponse;
+import com.couzydrezz.payment.api.RefundSummaryResponse;
 import java.time.Instant;
 import java.util.List;
 
@@ -30,12 +31,14 @@ public record AdminOrderDetailResponse(
         OrderAddressResponse billingAddress,
         List<OrderItemResponse> items,
         List<PaymentSummaryResponse> payments,
+        List<RefundSummaryResponse> refunds,
         List<OrderStatusHistoryResponse> statusHistory,
         List<StockMovementResponse> stockMovements) {
 
     public AdminOrderDetailResponse {
         items = items == null ? List.of() : List.copyOf(items);
         payments = payments == null ? List.of() : List.copyOf(payments);
+        refunds = refunds == null ? List.of() : List.copyOf(refunds);
         statusHistory = statusHistory == null ? List.of() : List.copyOf(statusHistory);
         stockMovements = stockMovements == null ? List.of() : List.copyOf(stockMovements);
     }
